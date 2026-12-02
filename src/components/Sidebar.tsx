@@ -1,7 +1,7 @@
 import React from 'react';
 import { ClipboardCheck, Home, FolderOpen, Plus, FileText, BarChart3, Settings, Crown, LogOut, ShieldCheck, Users, ChevronsRight, Receipt } from 'lucide-react';
 import type { User } from '../lib/api';
-import { brandLogo, brandName } from '../lib/brand';
+import { APP_LOGO, APP_NAME } from '../lib/brand';
 import { planName, trialDaysLeft } from '../lib/plans';
 
 interface SidebarProps {
@@ -75,8 +75,8 @@ export function Sidebar({ activeNav, setActiveNav, user, onLogout, compact = fal
     return (
       <div className="pb-sidebar relative flex flex-col items-center h-full w-full rounded-[28px] py-4 px-2 text-white overflow-hidden bg-gradient-to-b from-[#7C4DDB] via-[#673AB7] to-[#35235e] shadow-[0_1px_2px_rgba(53,35,94,0.25),0_20px_48px_-16px_rgba(103,58,183,0.55)]">
         <div aria-hidden className="pointer-events-none absolute -top-24 -right-16 w-56 h-56 rounded-full bg-white/15 blur-3xl" />
-        <div className="relative w-10 h-10 rounded-xl bg-white/95 p-1 shadow-soft shrink-0 mb-4 [@media(max-height:735px)]:mb-3" title={brandName(user)}>
-          <img src={brandLogo(user)} alt={brandName(user)} className="w-full h-full object-contain" />
+        <div className="relative w-10 h-10 rounded-xl bg-white/95 p-1 shadow-soft shrink-0 mb-4 [@media(max-height:735px)]:mb-3" title={APP_NAME}>
+          <img src={APP_LOGO} alt={APP_NAME} className="w-full h-full object-contain" />
         </div>
         <button
           onClick={() => setActiveNav('new-project')}
@@ -115,10 +115,10 @@ export function Sidebar({ activeNav, setActiveNav, user, onLogout, compact = fal
 
       <div className="relative flex items-center gap-3 px-2 pt-2 mb-7 [@media(max-height:735px)]:mb-4">
         <div className="w-10 h-10 rounded-xl bg-white/95 p-1 shadow-soft shrink-0">
-          <img src={brandLogo(user)} alt="" className="w-full h-full object-contain" />
+          <img src={APP_LOGO} alt="" className="w-full h-full object-contain" />
         </div>
         <div className="min-w-0">
-          <p className="font-semibold leading-tight truncate" title={brandName(user)}>{brandName(user)}</p>
+          <p className="font-semibold leading-tight truncate">{APP_NAME}</p>
           <p className="text-xs text-white/65 truncate">
             {planName(user.plan)}
             {trialDaysLeft(user) !== null && ` · เหลือ ${trialDaysLeft(user)} วัน`}
