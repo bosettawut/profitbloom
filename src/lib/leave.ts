@@ -17,17 +17,23 @@ export function confirmLeave(): boolean {
   return true;
 }
 
-/** while the page is open: `ask` returns the question to ask before leaving it, or '' when nothing would be lost */
+/**
+ * While the page is open: `ask` returns the question to ask before leaving it, or '' when nothing would be lost.
+ * What it gives back is for the page's own buttons that open another page.
+ */
 export function useLeaveGuard(ask: () => string) {
   const latest = useRef(ask);
   latest.current = ask;
+  /** the page is taking the shop elsewhere itself (it saved first, or already asked): nothing to ask on the way */
+  const leaving = useRef(false);
+  const current = () => (leaving.current ? '' : latest.current());
   useEffect(() => {
     // again after every render: a "yes" that did not end up leaving (the next page could not open) asks next time
-    question = () => latest.current();
+    question = current;
   });
   useEffect(() => {
     const onUnload = (e: BeforeUnloadEvent) => {
-      if (!latest.current()) return;
+      if (!current()) return;
       e.preventDefault();
       e.returnValue = '';
     };
@@ -37,4 +43,21 @@ export function useLeaveGuard(ask: () => string) {
       question = null;
     };
   }, []);
+  return {
+    /** a button here opens another page: asks first when something would be lost; true = go */
+    letGo: () => {
+      const q = current();
+      if (q && !window.confirm(q)) return false;
+      leaving.current = true;
+      return true;
+    },
+    /** the page goes on by itself, everything saved (or deleted): nothing to ask */
+    pass: () => {
+      leaving.current = true;
+    },
+    /** the other page did not open after all: ask again next time */
+    stay: () => {
+      leaving.current = false;
+    },
+  };
 }

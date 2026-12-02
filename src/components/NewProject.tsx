@@ -10,6 +10,7 @@ import { HealthPanel } from './job/HealthPanel';
 import { CustomerPicker } from './CustomerPicker';
 import { DateField } from './DateField';
 import { useCustomerContactPrompt } from './CustomerContactPrompt';
+import { useLeaveGuard } from '../lib/leave';
 
 interface NewProjectProps {
   user: User;
@@ -291,6 +292,7 @@ export function NewProject({ user, onCreated, onClose }: NewProjectProps) {
         costGroups: draft.costGroups.filter((g) => g.name.trim() || costItems.some((i) => i.groupId === g.id)),
         costItems,
       });
+      leave.pass();
       onCreated(created);
     } catch (err) {
       flash((err as Error).message);
@@ -316,10 +318,9 @@ export function NewProject({ user, onCreated, onClose }: NewProjectProps) {
     (['title', 'client', 'phone', 'email', 'notes', 'eventDate'] as const).some((k) => String(draft[k] ?? '').trim() !== '') ||
     draft.costItems.some((i) => i.name.trim() !== '' || i.price > 0 || i.quantity !== 1) ||
     draft.costGroups.some((g) => g.name.trim() !== '');
-  const close = () => {
-    if (hasInput && !window.confirm('มีข้อมูลที่ยังไม่บันทึก ออกจากหน้านี้เลยหรือไม่?')) return;
-    onClose();
-  };
+  // any way off the form asks first while something is filled in (the close button, the menu, the browser's back button)
+  const leave = useLeaveGuard(() => (hasInput ? 'มีข้อมูลที่ยังไม่บันทึก ออกจากหน้านี้เลยหรือไม่?' : ''));
+  const close = onClose;
 
   return (
     <div className="p-5 md:p-10 pb-28 md:pb-10">

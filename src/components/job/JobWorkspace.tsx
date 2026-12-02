@@ -14,6 +14,7 @@ import { ReviewStage } from './ReviewStage';
 import { CustomerPicker } from '../CustomerPicker';
 import { useCustomerContactPrompt } from '../CustomerContactPrompt';
 import { DateField } from '../DateField';
+import { useLeaveGuard } from '../../lib/leave';
 import { PROJECT_STATUS_OPTIONS, projectStatusBlock, StatusDialog } from '../StatusDialog';
 
 export type Stage = 'check' | 'quote' | 'simulate' | 'deliver' | 'review';
@@ -113,17 +114,19 @@ export function JobWorkspace({ project, user, onBack, onUpdate, onDelete, onCrea
     }
   };
 
-  const back = () => {
-    if (dirty && !window.confirm('มีการแก้ไขที่ยังไม่บันทึก ออกจากหน้านี้เลยหรือไม่?')) return;
-    onBack();
-  };
+  // any way off the page asks first while a change is unsaved (the back button here, the menu, the browser's back button)
+  const leave = useLeaveGuard(() => (dirty ? 'มีการแก้ไขที่ยังไม่บันทึก ออกจากหน้านี้เลยหรือไม่?' : ''));
+  const back = onBack;
 
   const remove = async () => {
     if (!window.confirm(`ลบงาน "${project.title}" ใช่หรือไม่?`)) return;
+    // the job is gone with whatever was changed on it: nothing to ask on the way out
+    leave.pass();
     try {
       await onDelete(project.id);
       onBack();
     } catch (err) {
+      leave.stay();
       flash((err as Error).message);
     }
   };
@@ -134,11 +137,13 @@ export function JobWorkspace({ project, user, onBack, onUpdate, onDelete, onCrea
   const openQuote = async () => {
     if (!project.quote) return;
     if (dirty && !(await save())) return;
+    leave.pass();
     onOpenQuote(project.quote.id);
   };
   const continueToQuote = async () => {
     if (dirty && !(await save())) return;
     setQuoteCheck(false);
+    leave.pass();
     onCreateQuote({ ...project, ...draft });
   };
 
