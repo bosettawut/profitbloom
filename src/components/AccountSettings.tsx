@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { BarChart3, ChevronRight, Crown, ImagePlus, LogOut, MonitorSmartphone, Plus, Receipt, Save, ShieldCheck, Trash2, Users } from 'lucide-react';
 import { api, User, type ShopCategory, type VatMode } from '../lib/api';
 import { APP_LOGO, APP_NAME, resizeLogo } from '../lib/brand';
+import { useLeaveGuard } from '../lib/leave';
 import { COST_CATEGORIES, DEFAULT_RULES, withDefaults, type Rules } from '../lib/decision';
 
 interface AccountSettingsProps {
@@ -156,6 +157,12 @@ export function AccountSettings({ user, onUserUpdated, onLogout, onLogoutAll, on
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
+  /** what the save button sends, to tell whether anything differs from what was last saved */
+  const snapshot = () => JSON.stringify({ form, rules });
+  const [savedAs, setSavedAs] = useState(snapshot);
+  // any way off the page asks first while something is unsaved (a new password counts; the current one alone may be the browser's autofill)
+  useLeaveGuard(() => (snapshot() !== savedAs || newPassword ? 'มีการแก้ไขที่ยังไม่บันทึก ออกจากหน้านี้เลยหรือไม่?' : ''));
+
   const set = (field: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm({ ...form, [field]: e.target.value });
 
@@ -175,6 +182,7 @@ export function AccountSettings({ user, onUserUpdated, onLogout, onLogoutAll, on
     try {
       const { user: updated } = await api.updateAccount({ ...form, rules, ...(newPassword ? { currentPassword, newPassword } : {}) });
       onUserUpdated(updated);
+      setSavedAs(snapshot());
       setCurrentPassword('');
       setNewPassword('');
       setMessage({ ok: true, text: 'บันทึกการตั้งค่าเรียบร้อยแล้ว' });
