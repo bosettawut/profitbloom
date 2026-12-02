@@ -231,23 +231,13 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
 
   /** the form as it opened: a new quote still the same has nothing to lose */
   const opened = useRef(current);
-  /** the page is taking the shop elsewhere itself (it saved first, or already asked) */
-  const leaving = useRef(false);
   /** what to ask before leaving the page, '' when nothing would be lost */
   const leaveQuestion = () => {
-    if (leaving.current) return '';
     // a new quote: one for a job holds the job's lines from the start, so it counts even before anything is typed
     if (!savedId) return projectId || current !== opened.current ? 'ใบเสนอราคานี้ยังไม่ได้บันทึก ออกจากหน้านี้เลยหรือไม่?' : '';
     return saved !== null && current !== saved ? 'มีการแก้ไขที่ยังไม่บันทึก ออกจากหน้านี้เลยหรือไม่?' : '';
   };
-  useLeaveGuard(leaveQuestion);
-  /** a button here opens another page: asks first when something would be lost; true = go */
-  const letGo = () => {
-    const q = leaveQuestion();
-    if (q && !window.confirm(q)) return false;
-    leaving.current = true;
-    return true;
-  };
+  const leave = useLeaveGuard(leaveQuestion);
   const saveTitle = changed ? undefined : 'บันทึกแล้ว ยังไม่มีการแก้ไข';
   // show the satang only when some amount on this quote has any, so a whole-baht quote stays clean
   const showSatang = rounding !== 'baht' && [subtotal, discount, tax, grandTotal, withholding, ...quoteItems.map((i) => i.total)].some((n) => !Number.isInteger(n));
@@ -420,7 +410,7 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
     if (!saved) return;
     try {
       const made = await api.createProjectFromQuote(saved.id);
-      leaving.current = true;
+      leave.pass();
       onOpenProjectCosts(made);
     } catch (err) {
       showNotification((err as Error).message);
@@ -432,14 +422,14 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
    * quote linked to a job (the one the job was made from, or an older copy) opens the job's own page.
    */
   const backToProject = async (where: 'costs' | 'page' = 'costs') => {
-    if (!letGo()) return;
+    if (!leave.letGo()) return;
     try {
       // read again, not the copy this form was opened with: saving the quote has changed the job (its quote, its status)
       const target = projectId ? await api.project(projectId) : fromProject;
       if (target) (where === 'page' && onOpenProject ? onOpenProject : onOpenProjectCosts)(target);
-      else leaving.current = false;
+      else leave.stay();
     } catch (err) {
-      leaving.current = false;
+      leave.stay();
       showNotification((err as Error).message);
     }
   };
@@ -489,8 +479,10 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
       setIssuing(null);
       if (projectId) onProjectChanged?.(projectId);
       // the quote was saved before its receipt was issued: nothing to ask on the way to the receipt
-      leaving.current = !!onOpenReceipt;
-      if (onOpenReceipt) onOpenReceipt(made.id);
+      if (onOpenReceipt) {
+        leave.pass();
+        onOpenReceipt(made.id);
+      }
       else load(savedId);
     } catch (err) {
       setIssuing({ ...issuing, busy: false });
