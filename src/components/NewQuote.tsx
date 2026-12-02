@@ -10,6 +10,7 @@ import { statusPill, struck } from './ProjectItem';
 import { QUOTE_STATUS_OPTIONS, StatusDialog } from './StatusDialog';
 import { useCustomerContactPrompt, type TypedContact } from './CustomerContactPrompt';
 import { useQuoteChangePrompt } from './job/QuoteChangePrompt';
+import { useLeaveGuard } from '../lib/leave';
 import { fitToPrice, lineAmount, quoteLinesFromJob, quoteTotals, toSatang } from '../../shared/quote-math.js';
 
 interface QuoteItem {
@@ -89,8 +90,6 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
   const [issuing, setIssuing] = useState<{ paidDate: string; paymentMethod: PaymentMethod; busy: boolean } | null>(null);
   /** the number of the job this quote belonged to, when that job was deleted */
   const [deletedJob, setDeletedJob] = useState<string | null>(null);
-  /** something on the form was typed or chosen since it was opened or last saved */
-  const touched = useRef(false);
   /** the next render holds the quote as saved (just loaded, or just saved) */
   const takeBaseline = useRef(false);
 
@@ -229,6 +228,26 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
     setSaved(current);
   });
   const changed = !savedId || saved === null || current !== saved;
+
+  /** the form as it opened: a new quote still the same has nothing to lose */
+  const opened = useRef(current);
+  /** the page is taking the shop elsewhere itself (it saved first, or already asked) */
+  const leaving = useRef(false);
+  /** what to ask before leaving the page, '' when nothing would be lost */
+  const leaveQuestion = () => {
+    if (leaving.current) return '';
+    // a new quote: one for a job holds the job's lines from the start, so it counts even before anything is typed
+    if (!savedId) return projectId || current !== opened.current ? 'ใบเสนอราคานี้ยังไม่ได้บันทึก ออกจากหน้านี้เลยหรือไม่?' : '';
+    return saved !== null && current !== saved ? 'มีการแก้ไขที่ยังไม่บันทึก ออกจากหน้านี้เลยหรือไม่?' : '';
+  };
+  useLeaveGuard(leaveQuestion);
+  /** a button here opens another page: asks first when something would be lost; true = go */
+  const letGo = () => {
+    const q = leaveQuestion();
+    if (q && !window.confirm(q)) return false;
+    leaving.current = true;
+    return true;
+  };
   const saveTitle = changed ? undefined : 'บันทึกแล้ว ยังไม่มีการแก้ไข';
   // show the satang only when some amount on this quote has any, so a whole-baht quote stays clean
   const showSatang = rounding !== 'baht' && [subtotal, discount, tax, grandTotal, withholding, ...quoteItems.map((i) => i.total)].some((n) => !Number.isInteger(n));
@@ -293,7 +312,6 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
       setSaving(true);
       try {
         const saved = await api.updateQuoteNote(savedId, quoteData.internalNote);
-        touched.current = false;
         takeBaseline.current = true;
         if (saved.projectId) onProjectChanged?.(saved.projectId);
         return saved;
@@ -353,7 +371,6 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
       if (saved.followsProject) setQuoteItems(saved.items);
       // the event date of a job's quote is the job's: the server keeps it so
       if (saved.linkedJob) setQuoteData((d) => ({ ...d, eventDate: saved.eventDate }));
-      touched.current = false;
       takeBaseline.current = true;
       if (saved.projectId) onProjectChanged?.(saved.projectId);
       return saved;
@@ -402,7 +419,9 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
     const saved = await persist();
     if (!saved) return;
     try {
-      onOpenProjectCosts(await api.createProjectFromQuote(saved.id));
+      const made = await api.createProjectFromQuote(saved.id);
+      leaving.current = true;
+      onOpenProjectCosts(made);
     } catch (err) {
       showNotification((err as Error).message);
     }
@@ -413,12 +432,14 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
    * quote linked to a job (the one the job was made from, or an older copy) opens the job's own page.
    */
   const backToProject = async (where: 'costs' | 'page' = 'costs') => {
-    if (touched.current && !window.confirm('มีการแก้ไขที่ยังไม่บันทึก ออกจากหน้านี้เลยหรือไม่?')) return;
+    if (!letGo()) return;
     try {
       // read again, not the copy this form was opened with: saving the quote has changed the job (its quote, its status)
       const target = projectId ? await api.project(projectId) : fromProject;
       if (target) (where === 'page' && onOpenProject ? onOpenProject : onOpenProjectCosts)(target);
+      else leaving.current = false;
     } catch (err) {
+      leaving.current = false;
       showNotification((err as Error).message);
     }
   };
@@ -467,6 +488,8 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
       const made = await api.createReceipt(savedId, { paidDate: issuing.paidDate, paymentMethod: issuing.paymentMethod });
       setIssuing(null);
       if (projectId) onProjectChanged?.(projectId);
+      // the quote was saved before its receipt was issued: nothing to ask on the way to the receipt
+      leaving.current = !!onOpenReceipt;
       if (onOpenReceipt) onOpenReceipt(made.id);
       else load(savedId);
     } catch (err) {
@@ -590,7 +613,7 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
           <p className="text-sm mt-0.5">ใบเสนอราคานี้จึงถูกยกเลิก รายการและราคาที่เห็นคือของล่าสุดก่อนโปรเจ็กต์ถูกลบ</p>
         </div>
       )}
-      <div className="pb-card p-4 md:p-6 xl:p-8" onChange={() => { touched.current = true; }}>
+      <div className="pb-card p-4 md:p-6 xl:p-8">
         {/* the customer on the left; the total, what can be done with the quote and its dates on the right */}
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] gap-6 lg:gap-12">
           <fieldset disabled={locked} className="min-w-0 m-0 p-0 border-0"><div role="group" aria-label="ข้อมูลลูกค้า" className="space-y-4">
@@ -724,7 +747,7 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
               </div>
               <div className="grid grid-cols-[8.5rem_minmax(0,1fr)] items-center gap-3">
                 <label className="text-sm font-medium text-ink">ใบเสนอราคาใช้ได้ถึง</label>
-                <DateField label="ใบเสนอราคาใช้ได้ถึง" className="pb-input-sm" value={quoteData.validUntil} onChange={(v) => { touched.current = true; setQuoteData({ ...quoteData, validUntil: v }); }} />
+                <DateField label="ใบเสนอราคาใช้ได้ถึง" className="pb-input-sm" value={quoteData.validUntil} onChange={(v) => setQuoteData({ ...quoteData, validUntil: v })} />
               </div>
               <div className="grid grid-cols-[8.5rem_minmax(0,1fr)] items-center gap-3">
                 <label className="text-sm font-medium text-ink">วันที่จัดงาน</label>
@@ -737,7 +760,7 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
                     </button>
                   </div>
                 ) : (
-                  <DateField label="วันที่จัดงาน" className="pb-input-sm" value={quoteData.eventDate} onChange={(v) => { touched.current = true; setQuoteData({ ...quoteData, eventDate: v }); }} />
+                  <DateField label="วันที่จัดงาน" className="pb-input-sm" value={quoteData.eventDate} onChange={(v) => setQuoteData({ ...quoteData, eventDate: v })} />
                 )}
               </div>
               <div className="grid grid-cols-[8.5rem_minmax(0,1fr)] items-center gap-3">
@@ -1265,7 +1288,6 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
           }
           noteTone={status === 'expired' ? 'warn' : 'info'}
           onPick={(id) => {
-            touched.current = true;
             setStatus(id);
             setStatusOpen(false);
           }}

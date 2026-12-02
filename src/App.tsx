@@ -55,6 +55,7 @@ import { AccountSettings } from './components/AccountSettings';
 import { brandLogo, brandName } from './lib/brand';
 import { trialDaysLeft } from './lib/plans';
 import { parseView, viewPath, type View } from './lib/route';
+import { confirmLeave } from './lib/leave';
 import { api, Activity, baht, Dashboard, Project, ProjectInput, timeAgo, UNAUTHORIZED_EVENT, User } from './lib/api';
 
 // Function to calculate progress based on status
@@ -185,6 +186,8 @@ export default function App({ authMode = 'login', path, go }: AppProps) {
   const navigate = (nav: string) => show({ nav });
 
   const handleLogout = async (everywhere = false) => {
+    // a page with something unsaved asks before the shop is signed out, not after
+    if (!confirmLeave()) return;
     if (everywhere) await api.logoutAll();
     else await api.logout().catch(() => {});
     setUser(null);
