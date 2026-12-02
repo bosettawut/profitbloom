@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import { LandingPage } from './landing/LandingPage';
 import { api } from './lib/api';
+import { confirmLeave } from './lib/leave';
 import { tidyNumberInputs } from './lib/number-inputs';
 import './index.css';
 
@@ -22,8 +23,16 @@ function Root() {
   const [path, setPath] = useState(here);
   const [loggedIn, setLoggedIn] = useState(false);
 
+  /** the address of the page on the screen */
+  const shown = useRef(path);
+  shown.current = path;
+
   useEffect(() => {
-    const onPop = () => setPath(here());
+    const onPop = () => {
+      // the browser has already moved off the page: staying puts its address back
+      if (here() !== shown.current && !confirmLeave()) return window.history.pushState(null, '', shown.current);
+      setPath(here());
+    };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
@@ -35,6 +44,8 @@ function Root() {
   /** replace: swap the current history entry, so the back button doesn't return to it */
   const go = (to: string, { replace = false } = {}) => {
     if (to === here()) return;
+    // the page on the screen has something unsaved: it asks first
+    if (!confirmLeave()) return;
     if (replace) window.history.replaceState(null, '', to);
     else window.history.pushState(null, '', to);
     setPath(to);
