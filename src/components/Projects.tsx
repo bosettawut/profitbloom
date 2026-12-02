@@ -1,11 +1,12 @@
 import { statusPill, struck } from './ProjectItem';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Search, Filter, Plus, Eye, Edit, Trash2, Download, FileBarChart, Archive } from 'lucide-react';
+import { Search, Filter, Plus, Eye, Edit, Copy, Trash2, Download, FileBarChart, Archive } from 'lucide-react';
 import { getProgressFromStatus } from '../App';
 import { api, Project, ProjectStatus, type User } from '../lib/api';
 import { LEVEL_STYLE, PROJECT_TYPES, projectHealth } from '../lib/job';
 import { DateRange, inDateRange, nextSort, Pagination, SortHeader, sortRows, usePaged, type Sort } from './ListTools';
 import { PROJECT_STATUS_OPTIONS, projectStatusBlock, StatusDialog } from './StatusDialog';
+import { startCopy } from './NewProject';
 
 interface ProjectsProps {
   onProjectSelect: (project: Project, edit?: boolean) => void;
@@ -98,6 +99,12 @@ export function Projects({ onProjectSelect, onNavigate, user }: ProjectsProps) {
       showNotification((err as Error).message);
     }
     closeStatusModal();
+  };
+
+  /** a customer orders the same again: the new-project form opens filled in from this job, saved only when the shop says so */
+  const copyProject = (project: Project) => {
+    startCopy(project);
+    onNavigate('new-project');
   };
 
   const deleteProject = async (project: Project) => {
@@ -326,6 +333,9 @@ export function Projects({ onProjectSelect, onNavigate, user }: ProjectsProps) {
                           <button onClick={() => onProjectSelect(project, true)} aria-label="แก้ไขโปรเจ็กต์" title="แก้ไข" className="flex items-center justify-center w-8 h-8 bg-[#F1F0F5] text-ink rounded-full hover:bg-[#E8E6EF] transition-colors">
                             <Edit className="w-4 h-4" />
                           </button>
+                          <button onClick={() => copyProject(project)} aria-label="ทำสำเนาโปรเจ็กต์" title="ทำสำเนา" className="flex items-center justify-center w-8 h-8 bg-[#F1F0F5] text-ink rounded-full hover:bg-[#E8E6EF] transition-colors">
+                            <Copy className="w-4 h-4" />
+                          </button>
                           {project.status === 'completed' ? (
                             <button onClick={() => handleProjectClick(project)} aria-label="ดูรายงาน" title="รายงาน" className="flex items-center justify-center w-8 h-8 bg-[#F1F0F5] text-ink rounded-full hover:bg-[#E8E6EF] transition-colors">
                               <FileBarChart className="w-4 h-4" />
@@ -403,21 +413,29 @@ export function Projects({ onProjectSelect, onNavigate, user }: ProjectsProps) {
                   <div className="text-xs md:text-sm text-ink-muted">{progress}% เสร็จสิ้น</div>
                 </div>
 
-                {/* Actions */}
-                <div className="grid grid-cols-3 gap-2" onClick={(e) => e.stopPropagation()}>
+                {/* Actions: named while a card has the width (one column), icons only on a phone and two cards across, as in the table */}
+                <div className="grid grid-cols-4 gap-2" onClick={(e) => e.stopPropagation()}>
                   <button
                     onClick={() => handleProjectClick(project)}
                     className="flex items-center justify-center gap-1 py-2 px-2 bg-[#F1F0F5] text-ink rounded-full hover:bg-[#E8E6EF] transition-colors text-xs md:text-sm"
                   >
                     <Eye className="w-3 h-3 md:w-4 md:h-4" />
-                    <span className="hidden md:inline">ดู</span>
+                    <span className="hidden md:inline lg:hidden">ดู</span>
                   </button>
                   <button
                     onClick={() => onProjectSelect(project, true)}
                     className="flex items-center justify-center gap-1 py-2 px-2 bg-[#F1F0F5] text-ink rounded-full hover:bg-[#E8E6EF] transition-colors text-xs md:text-sm"
                   >
                     <Edit className="w-3 h-3 md:w-4 md:h-4" />
-                    <span className="hidden md:inline">แก้ไข</span>
+                    <span className="hidden md:inline lg:hidden">แก้ไข</span>
+                  </button>
+                  <button
+                    onClick={() => copyProject(project)}
+                    aria-label="ทำสำเนาโปรเจ็กต์"
+                    className="flex items-center justify-center gap-1 py-2 px-2 bg-[#F1F0F5] text-ink rounded-full hover:bg-[#E8E6EF] transition-colors text-xs md:text-sm"
+                  >
+                    <Copy className="w-3 h-3 md:w-4 md:h-4" />
+                    <span className="hidden md:inline lg:hidden">ทำสำเนา</span>
                   </button>
                   {project.status === 'completed' ? (
                     <button
@@ -425,7 +443,7 @@ export function Projects({ onProjectSelect, onNavigate, user }: ProjectsProps) {
                       className="flex items-center justify-center gap-1 py-2 px-2 bg-[#F1F0F5] text-ink rounded-full hover:bg-[#E8E6EF] transition-colors text-xs md:text-sm"
                     >
                       <FileBarChart className="w-3 h-3 md:w-4 md:h-4" />
-                      <span className="hidden md:inline">รายงาน</span>
+                      <span className="hidden md:inline lg:hidden">รายงาน</span>
                     </button>
                   ) : (
                     <button
@@ -433,7 +451,7 @@ export function Projects({ onProjectSelect, onNavigate, user }: ProjectsProps) {
                       className="flex items-center justify-center gap-1 py-2 px-2 bg-rose-50 text-rose-600 rounded-full hover:bg-rose-100 transition-colors text-xs md:text-sm"
                     >
                       <Trash2 className="w-3 h-3 md:w-4 md:h-4" />
-                      <span className="hidden md:inline">ลบ</span>
+                      <span className="hidden md:inline lg:hidden">ลบ</span>
                     </button>
                   )}
                 </div>
