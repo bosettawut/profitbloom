@@ -1,7 +1,11 @@
 import defaultLogo from 'figma:asset/21baad6507e62ba97c53b4e96400cc78fb54fe4c.png';
 import type { User } from './api';
 
-/** The shop's own branding, falling back to ProfitBloom until the user sets it in Settings. */
+/** The app's own name and logo: the menu, the bar at the top of a phone and the browser's tab always show these. */
+export const APP_NAME = 'ProfitBloom';
+export const APP_LOGO = defaultLogo;
+
+/** The shop's own branding on what it sends its customers (quotes, receipts), ProfitBloom's until it is set in Settings. */
 export const brandName = (user: User) => user.businessName.trim() || 'ProfitBloom';
 export const brandLogo = (user: User) => user.businessLogo || defaultLogo;
 

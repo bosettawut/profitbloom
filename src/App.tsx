@@ -52,7 +52,7 @@ import { Reports } from './components/Reports';
 import { CustomerPage, Customers } from './components/Customers';
 import { setShopCategories } from './lib/decision';
 import { AccountSettings } from './components/AccountSettings';
-import { brandLogo, brandName } from './lib/brand';
+import { APP_LOGO, APP_NAME } from './lib/brand';
 import { trialDaysLeft } from './lib/plans';
 import { parseView, viewPath, type View } from './lib/route';
 import { confirmLeave } from './lib/leave';
@@ -154,7 +154,7 @@ export default function App({ authMode = 'login', path, go }: AppProps) {
   }, [chartRange]);
 
   useEffect(() => {
-    document.title = user ? brandName(user) : 'ProfitBloom';
+    document.title = APP_NAME;
   }, [user]);
 
   useEffect(() => {
@@ -644,8 +644,8 @@ export default function App({ authMode = 'login', path, go }: AppProps) {
       {/* Mobile top bar */}
       <header className="md:hidden flex items-center justify-between px-5 pt-5 pb-3">
         <div className="flex items-center gap-2.5">
-          <img src={brandLogo(user)} alt="" className="w-8 h-8 object-contain rounded-lg" />
-          <span className="font-semibold text-ink truncate max-w-[60vw]">{brandName(user)}</span>
+          <img src={APP_LOGO} alt="" className="w-8 h-8 object-contain rounded-lg" />
+          <span className="font-semibold text-ink truncate max-w-[60vw]">{APP_NAME}</span>
         </div>
         <button
           onClick={() => navigate('settings')}
