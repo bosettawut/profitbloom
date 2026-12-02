@@ -68,6 +68,75 @@ function blankDraft(rules: ReturnType<typeof rulesOf>, costGroups: Project['cost
   };
 }
 
+/** two headings of two empty rows, each name box showing a typical item in grey */
+function starterCosts(markup: number) {
+  const costGroups = [blankGroup(markup), blankGroup(markup)];
+  const hints: Record<number, string> = {};
+  const costItems = costGroups.flatMap((g) =>
+    STARTER_HINTS.map((hint) => {
+      const item = blankItem('', g.id);
+      hints[item.id] = hint;
+      return item;
+    }),
+  );
+  return { costGroups, costItems, hints };
+}
+
+/** the job a copy was made from: its code for the page's subtitle, and the customer's details it brought along */
+interface CopySource {
+  code: string;
+  client: string;
+  phone: string;
+  email: string;
+}
+
+/** a job the projects list asked to copy ("ทำสำเนา"), picked up by the form it opens */
+let pendingCopy: Project | null = null;
+export const startCopy = (project: Project) => {
+  pendingCopy = project;
+};
+
+/**
+ * A new job made from one the shop has done, for a customer who orders the same again: the customer, the job's name
+ * and kind, the notes, every heading and row with its price and markup, the deposit and the team. The event date is
+ * left for the shop to choose; the code, the status, a quote or receipt, a price agreed on a quote, what the job really
+ * cost and the extras that came up during it belong to the job that was done, so they are not copied.
+ */
+function copyDraft(src: Project, rules: ReturnType<typeof rulesOf>): { draft: Project; hints: Record<number, string> } {
+  const groupIds = new Map<number, number>();
+  const costGroups = src.costGroups.map((g) => {
+    const copy = { ...g, id: blankGroup(g.markup).id };
+    groupIds.set(g.id, copy.id);
+    return copy;
+  });
+  const costItems = src.costItems
+    .filter((i) => !i.isExtra)
+    .map((i) => ({ ...i, id: blankItem().id, groupId: i.groupId === null ? null : groupIds.get(i.groupId) ?? null, actual: null }));
+  // a job with no rows at all (one made from a quote) starts with the usual empty rows
+  const costs = costGroups.length ? { costGroups, costItems, hints: {} } : starterCosts(marginToMarkup(rules.goodMargin));
+  const draft: Project = {
+    ...blankDraft(rules, costs.costGroups, costs.costItems),
+    customerId: src.customerId,
+    internalNote: src.internalNote,
+    title: src.title,
+    projectType: src.projectType,
+    client: src.client,
+    phone: src.phone,
+    email: src.email,
+    budget: src.budget,
+    notes: src.notes,
+    profitMargin: src.profitMargin,
+    depositPct: src.depositPct,
+    setupDays: src.setupDays,
+    eventDays: src.eventDays,
+    laborDays: src.laborDays,
+    teamSize: src.teamSize,
+    ownerLabor: src.ownerLabor,
+    teardown: src.teardown,
+  };
+  return { draft, hints: costs.hints };
+}
+
 /**
  * What has been typed is kept in this tab while the form is open, so a refresh brings it back.
  * The copy belongs to the history entries of this visit to the form (they carry its id): opening the
@@ -81,6 +150,8 @@ interface SavedDraft {
   userId: number;
   draft: Project;
   hints: Record<number, string>;
+  /** set when the form was opened to copy a job */
+  from?: CopySource;
 }
 
 function savedDraft(userId: number): SavedDraft | null {
@@ -113,21 +184,22 @@ export function NewProject({ user, onCreated, onClose }: NewProjectProps) {
     const saved = savedDraft(user.id);
     if (saved) {
       reserveTempIds([...saved.draft.costGroups.map((g) => g.id), ...saved.draft.costItems.map((i) => i.id)]);
-      return { id: saved.id, draft: saved.draft, hints: saved.hints ?? {}, restored: true };
+      return { id: saved.id, draft: saved.draft, hints: saved.hints ?? {}, from: saved.from, restored: true };
     }
     forgetDraft();
-    const markup = marginToMarkup(rules.goodMargin);
-    const costGroups = [blankGroup(markup), blankGroup(markup)];
-    const hints: Record<number, string> = {};
-    const costItems = costGroups.flatMap((g) =>
-      STARTER_HINTS.map((hint) => {
-        const item = blankItem('', g.id);
-        hints[item.id] = hint;
-        return item;
-      }),
-    );
-    return { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, draft: blankDraft(rules, costGroups, costItems), hints, restored: false };
+    const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    if (pendingCopy) {
+      const src = pendingCopy;
+      const from: CopySource = { code: src.code, client: src.client, phone: src.phone, email: src.email };
+      return { id, ...copyDraft(src, rules), from, restored: false };
+    }
+    const { costGroups, costItems, hints } = starterCosts(marginToMarkup(rules.goodMargin));
+    return { id, draft: blankDraft(rules, costGroups, costItems), hints, from: undefined, restored: false };
   });
+  // the copy has been taken (cleared here, not while working out the first state, which React may do twice)
+  useEffect(() => {
+    pendingCopy = null;
+  }, []);
   const [step, setStep] = useState(() => (initial.restored ? stepOfEntry() : 1));
 
   useEffect(() => {
@@ -159,7 +231,7 @@ export function NewProject({ user, onCreated, onClose }: NewProjectProps) {
 
   useEffect(() => {
     try {
-      window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ v: 1, id: initial.id, userId: user.id, draft, hints: initial.hints } satisfies SavedDraft));
+      window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ v: 1, id: initial.id, userId: user.id, draft, hints: initial.hints, from: initial.from } satisfies SavedDraft));
     } catch {
       // storage is full or switched off: the form still works, it just won't survive a refresh
     }
@@ -254,7 +326,11 @@ export function NewProject({ user, onCreated, onClose }: NewProjectProps) {
       <div className="mb-6 md:mb-8 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-2xl md:text-[1.75rem] font-semibold text-ink tracking-tight mb-1">สร้างโปรเจ็กต์ใหม่</h2>
-          <p className="text-sm text-ink-muted">ใส่ข้อมูลงานและต้นทุน ระบบจะเช็คสุขภาพกำไรให้ก่อนบันทึก</p>
+          <p className="text-sm text-ink-muted">
+            {initial.from
+              ? `ทำสำเนาจาก ${initial.from.code} เลือกวันที่จัดงานใหม่ แล้วตรวจต้นทุนก่อนบันทึก`
+              : 'ใส่ข้อมูลงานและต้นทุน ระบบจะเช็คสุขภาพกำไรให้ก่อนบันทึก'}
+          </p>
         </div>
         {/* the menu is put away on this page, so the way out is here, as on a new quote */}
         <button type="button" onClick={close} className="pb-btn-secondary shrink-0">
@@ -288,7 +364,13 @@ export function NewProject({ user, onCreated, onClose }: NewProjectProps) {
             <CustomerPicker
               value={draft.client}
               placeholder="เช่น คุณสมชาย"
-              onChange={(client) => patch({ client, customerId: null })}
+              onChange={(client) => {
+                // On a copy, typing another name over the customer's makes it someone else's job: the phone and
+                // email that came with the copy are theirs, so they go too (unless they were already changed).
+                const from = initial.from;
+                const theirs = from && draft.client === from.client && draft.phone === from.phone && draft.email === from.email;
+                patch(theirs ? { client, customerId: null, phone: '', email: '' } : { client, customerId: null });
+              }}
               onPick={(c) => patch({ customerId: c.id, client: c.name, phone: c.phone, email: c.email })}
             />
           </div>
