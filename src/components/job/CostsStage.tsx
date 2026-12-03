@@ -36,6 +36,8 @@ const input = 'pb-input pb-input-sm';
 const narrow = 'max-xl:!px-2';
 /** the small round buttons beside a heading or a row: move it up, down (the end of the list greys them out) */
 const nudge = 'p-2 rounded-full text-ink-muted hover:text-[#673AB7] hover:bg-[#F1F0F5] disabled:opacity-30 disabled:pointer-events-none';
+/** a heading's own up and down: larger, filled in purple, so they stand apart from its rows' */
+const nudgeHeading = 'w-9 h-9 inline-flex items-center justify-center rounded-full bg-violet-100 text-[#673AB7] hover:bg-[#673AB7] hover:text-white transition-colors disabled:opacity-35 disabled:pointer-events-none';
 /** the moved heading or row stays in sight: the button pressed is brought into view once the list has moved */
 const keepInView = (button: HTMLElement) => requestAnimationFrame(() => button.scrollIntoView({ block: 'nearest' }));
 let tempId = -1;
@@ -254,7 +256,7 @@ export function CostsStage({ draft, patch, rules, h, lessons, nameHints }: Props
             return (
               <section key={g.id} aria-label={g.name || 'หัวข้อ'} className="rounded-2xl border border-line p-3 md:p-4">
                 {/* on a phone the name and the delete button share the first line, the discount and the margin the second */}
-                <div className="grid grid-cols-[1fr_6rem] md:grid-cols-[1fr_auto_5.5rem_auto] gap-2 md:gap-3 items-end mb-3">
+                <div className="grid grid-cols-[1fr_7rem] md:grid-cols-[1fr_auto_5.5rem_auto] gap-2 md:gap-3 items-end mb-3">
                   <div className="min-w-0 order-1 md:order-none">
                     <label className="pb-label">ชื่อหัวข้อ</label>
                     <input className={`${input} font-medium`} aria-label="ชื่อหัวข้อ" value={g.name} placeholder="เช่น ซุ้มดอกไม้" onChange={(e) => setGroup(g.id, { name: e.target.value })} />
@@ -274,11 +276,11 @@ export function CostsStage({ draft, patch, rules, h, lessons, nameHints }: Props
                     <label className="pb-label">Margin (%)</label>
                     <CommitNumber min="0" max="95" step="0.1" aria-label="Margin ของหัวข้อ" disabled={agreed !== null} value={Number(markupToMargin(agreed === null ? g.markup : sums?.markup ?? 0).toFixed(1))} onCommit={(m) => setGroup(g.id, { markup: marginToMarkup(Math.min(95, Math.max(0, m))) })} />
                   </div>
-                  <div className="order-2 md:order-none justify-self-end md:justify-self-auto flex items-center mb-0.5">
-                    <button type="button" onClick={(e) => { moveGroup(g.id, -1); keepInView(e.currentTarget); }} disabled={gi === 0} aria-label="ย้ายหัวข้อขึ้น" title="ย้ายหัวข้อขึ้น" className={nudge}>
+                  <div className="order-2 md:order-none justify-self-end md:justify-self-auto flex items-center gap-1 mb-0.5">
+                    <button type="button" onClick={(e) => { moveGroup(g.id, -1); keepInView(e.currentTarget); }} disabled={gi === 0} aria-label="ย้ายหัวข้อขึ้น" title="ย้ายหัวข้อขึ้น" className={nudgeHeading}>
                       <ArrowUp className="w-4 h-4" />
                     </button>
-                    <button type="button" onClick={(e) => { moveGroup(g.id, 1); keepInView(e.currentTarget); }} disabled={gi === groups.length - 1} aria-label="ย้ายหัวข้อลง" title="ย้ายหัวข้อลง" className={nudge}>
+                    <button type="button" onClick={(e) => { moveGroup(g.id, 1); keepInView(e.currentTarget); }} disabled={gi === groups.length - 1} aria-label="ย้ายหัวข้อลง" title="ย้ายหัวข้อลง" className={nudgeHeading}>
                       <ArrowDown className="w-4 h-4" />
                     </button>
                     <button type="button" onClick={() => removeGroup(g)} aria-label="ลบหัวข้อ" title="ลบหัวข้อ" className="p-2 rounded-full text-ink-muted hover:text-rose-600 hover:bg-rose-50">
@@ -287,8 +289,11 @@ export function CostsStage({ draft, patch, rules, h, lessons, nameHints }: Props
                   </div>
                 </div>
 
-                <div className="hidden xl:grid grid-cols-[1.4fr_1.2fr_0.55fr_0.7fr_0.85fr_0.9fr_auto] gap-3 px-1 pb-2 text-xs font-medium text-ink-muted">
-                  <span>รายการ</span><span>หมวด</span><span>จำนวน</span><span>หน่วย</span><span>ราคา/หน่วย</span><span className="text-right">รวม</span><span className="w-24" />
+                {/* the column names on a purple band, as on the quote; it reaches past the rows on both sides so its columns line up with theirs */}
+                <div className="hidden xl:block -mx-3 px-3 py-2 mb-2 rounded-xl bg-[#673AB7]">
+                  <div className="grid grid-cols-[1.4fr_1.2fr_0.55fr_0.7fr_0.85fr_0.9fr_auto] gap-3 px-1 text-xs font-medium text-white">
+                    <span>รายการ</span><span>หมวด</span><span>จำนวน</span><span>หน่วย</span><span>ราคา/หน่วย</span><span className="text-right">รวม</span><span className="w-24" />
+                  </div>
                 </div>
                 <div className="space-y-3 xl:space-y-2">
                   {inside.length === 0 && <p className="text-sm text-ink-muted py-3 text-center">ยังไม่มีรายการในหัวข้อนี้</p>}
