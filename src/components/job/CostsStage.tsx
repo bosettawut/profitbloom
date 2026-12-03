@@ -273,7 +273,7 @@ export function CostsStage({ draft, patch, rules, h, lessons, nameHints }: Props
             /** nothing to price: no cost under the heading yet, or all of it taken off */
             const unpriceable = !sums || !(sums.cost > 0) || ((g.discountType ?? 'percent') === 'percent' && (Number(g.discount) || 0) >= 100);
             return (
-              <section key={g.id} aria-label={g.name || 'หัวข้อ'} className="rounded-2xl border border-violet-300 bg-violet-50 shadow-[0_1px_2px_rgba(103,58,183,0.08),0_8px_20px_-6px_rgba(103,58,183,0.22)] p-3 md:p-4">
+              <section key={g.id} aria-label={g.name || 'หัวข้อ'} className="rounded-2xl border-2 border-violet-300 bg-violet-50 shadow-[0_1px_2px_rgba(103,58,183,0.08),0_8px_20px_-6px_rgba(103,58,183,0.22)] p-3 md:p-4">
                 {/* below 1024px the name and the buttons share the first line, the discount and the margin the second, the price the third */}
                 <div className="grid grid-cols-[1fr_7rem] lg:grid-cols-[1fr_auto_5.5rem_7.5rem_auto] gap-2 md:gap-3 items-end mb-3">
                   <div className="min-w-0 order-1 lg:order-none">

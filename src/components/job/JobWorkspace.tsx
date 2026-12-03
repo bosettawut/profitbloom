@@ -159,7 +159,7 @@ export function JobWorkspace({ project, user, onBack, onUpdate, onDelete, onCrea
   );
 
   return (
-    <div className="p-5 md:p-10 pb-32 md:pb-28">
+    <div className="pb-framed p-5 md:p-10 pb-32 md:pb-28">
       {/* Header */}
       <button onClick={back} className="flex items-center gap-2 text-sm text-[#673AB7] hover:text-[#35235e] mb-4">
         <ArrowLeft className="w-4 h-4" /> โปรเจ็กต์ทั้งหมด
