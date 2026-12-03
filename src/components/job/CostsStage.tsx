@@ -373,10 +373,17 @@ export function CostsStage({ draft, patch, rules, h, lessons, nameHints }: Props
             <Plus className="w-4 h-4" /> เพิ่มหัวข้อ
           </button>
         )}
-        <div className="mt-5 pt-4 border-t border-line flex flex-wrap justify-between gap-2 text-sm">
-          <span className="text-ink-muted">ต้นทุนรวม</span>
-          <span className="font-semibold text-ink">฿{fmt(h.cost)}</span>
+      </div>
+
+      {/* the cost of every heading together, on a card of its own in the menu's dark purple */}
+      <div role="note" aria-label="ต้นทุนรวมทุกหัวข้อ" className="relative overflow-hidden rounded-[24px] p-5 md:p-6 text-white bg-gradient-to-br from-[#7C4DDB] to-[#35235e] shadow-[0_1px_2px_rgba(53,35,94,0.2),0_6px_16px_-6px_rgba(103,58,183,0.45)] flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-base font-bold">ต้นทุนรวมทุกหัวข้อ</p>
+          <p className="text-xs text-white/70 mt-0.5">
+            {groups.length} หัวข้อ · {items.filter((i) => i.name.trim() || i.quantity * i.price > 0).length} รายการ
+          </p>
         </div>
+        <p className="text-2xl md:text-[1.75rem] font-bold tracking-tight">฿{fmt(h.cost)}</p>
       </div>
 
       <div className="grid lg:grid-cols-2 gap-5">
