@@ -490,32 +490,15 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
     }
   };
 
-  /** the quote goes to the customer: saved as sent (an approved or turned-down one keeps its status), and the mail app opens when there is an email */
+  /**
+   * The quote has gone to the customer (the shop sends it itself, by LINE or email, with the PDF it downloads): it is
+   * saved as sent, an approved or turned-down one keeping its status. Nothing is downloaded and no mail app opens.
+   */
   const handleSend = async () => {
     if (locked) return;
     const saved = await persist(status === 'approved' || status === 'rejected' ? status : 'sent');
     if (!saved) return;
-    showNotification(`${saved.status === 'sent' ? `บันทึก ${saved.code} เป็นส่งแล้ว` : `บันทึก ${saved.code} แล้ว`}${saved.clientEmail ? ' เปิดอีเมลให้แล้ว' : ''}`);
-    if (saved.clientEmail) {
-      // open the user's mail app with the quote summary; there is no server-side email
-      const subject = `ใบเสนอราคา ${saved.code} - ${saved.projectTitle || saved.clientName}`;
-      const lines = [
-        `เรียน ${saved.clientName}`,
-        '',
-        `ขอส่งใบเสนอราคา ${saved.code}${saved.projectTitle ? ` สำหรับ ${saved.projectTitle}` : ''}`,
-        ...saved.items.map(i => `- ${i.description} x ${i.quantity}${i.unit ? ` ${i.unit}` : ''} = ${money(i.total)}`),
-        '',
-        `ยอดรวมสุทธิ ${money(saved.totalAmount)}`,
-        ...(saved.withholding > 0 ? [`หัก ณ ที่จ่าย ${saved.whtRate}% ${money(saved.withholding)}`, `ยอดชำระ ${money(saved.payableAmount)}`] : []),
-        saved.validUntilText ? `ใบเสนอราคานี้ใช้ได้ถึง ${saved.validUntilText}` : '',
-        '',
-        user.businessName || user.name,
-      ];
-      // the mail app is opened by an address change: everything is saved, so the page has nothing to ask before it
-      leave.pass();
-      window.location.href = `mailto:${encodeURIComponent(saved.clientEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join('\n'))}`;
-      setTimeout(() => leave.stay(), 0);
-    }
+    showNotification(saved.status === 'sent' ? `บันทึก ${saved.code} เป็นส่งแล้ว` : `บันทึก ${saved.code} แล้ว`);
   };
 
   const handleBack = () => {
