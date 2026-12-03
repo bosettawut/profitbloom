@@ -254,11 +254,14 @@ export function CostsStage({ draft, patch, rules, h, lessons, nameHints }: Props
             const discounted = !!sums && sums.off > 0;
             const belowCost = !!sums && discounted && sums.cost > 0 && sums.price < sums.cost - 0.005;
             return (
-              <section key={g.id} aria-label={g.name || 'หัวข้อ'} className="rounded-2xl border border-violet-200 bg-violet-50 p-3 md:p-4">
+              <section key={g.id} aria-label={g.name || 'หัวข้อ'} className="rounded-2xl border border-violet-300 bg-violet-50 shadow-[0_1px_2px_rgba(103,58,183,0.08),0_8px_20px_-6px_rgba(103,58,183,0.22)] p-3 md:p-4">
                 {/* on a phone the name and the delete button share the first line, the discount and the margin the second */}
                 <div className="grid grid-cols-[1fr_7rem] md:grid-cols-[1fr_auto_5.5rem_auto] gap-2 md:gap-3 items-end mb-3">
                   <div className="min-w-0 order-1 md:order-none">
-                    <label className="pb-label">ชื่อหัวข้อ</label>
+                    <label className="pb-label flex items-center gap-2 font-bold text-ink">
+                      <span aria-label={`หัวข้อที่ ${gi + 1}`} className="w-6 h-6 rounded-full bg-[#673AB7] text-white text-xs font-semibold inline-flex items-center justify-center shrink-0">{gi + 1}</span>
+                      ชื่อหัวข้อ
+                    </label>
                     <input className={`${input} font-medium`} aria-label="ชื่อหัวข้อ" value={g.name} placeholder="เช่น ซุ้มดอกไม้" onChange={(e) => setGroup(g.id, { name: e.target.value })} />
                   </div>
                   {/* taken off the price the margin gives, for the whole heading: a share of it, or an amount */}
