@@ -35,6 +35,8 @@ const input = 'pb-input pb-input-sm';
 /** below the wide table layout these boxes are narrow: less padding at the sides leaves room for the figures */
 const narrow = 'max-xl:!px-2';
 /** the small round buttons beside a heading or a row: move it up, down (the end of the list greys them out) */
+/** the most a heading's markup can be (what the server keeps): a margin of 99.99% */
+const MAX_MARKUP = 1_000_000;
 const nudge = 'p-2 rounded-full text-ink-muted hover:text-[#673AB7] hover:bg-[#F1F0F5] disabled:opacity-30 disabled:pointer-events-none';
 /** a heading's own up and down: larger, white with a purple ring on the heading's purple card, so they stand apart from its rows' */
 const nudgeHeading = 'w-9 h-9 inline-flex items-center justify-center rounded-full bg-white ring-1 ring-violet-200 text-[#673AB7] hover:bg-[#673AB7] hover:text-white hover:ring-[#673AB7] transition-colors disabled:opacity-35 disabled:pointer-events-none';
@@ -69,23 +71,25 @@ export function blankItem(category: CostCategory | '' = '', groupId: number | nu
 }
 
 /** A number field for derived values (price ↔ margin): keeps what the user types and commits on blur / Enter. */
-function CommitNumber({ value, onCommit, disabled, ...rest }: { value: number; onCommit: (v: number) => void; disabled?: boolean; min?: string; max?: string; step?: string; 'aria-label'?: string }) {
-  const [text, setText] = useState(String(value));
+function CommitNumber({ value, onCommit, disabled, warn = false, ...rest }: { value: number; onCommit: (v: number) => void; disabled?: boolean; warn?: boolean; min?: string; max?: string; step?: string; placeholder?: string; title?: string; 'aria-label'?: string }) {
+  // a figure the box cannot show (a margin on a price of 0) leaves it empty, showing its placeholder
+  const shown = (v: number) => (Number.isFinite(v) ? String(v) : '');
+  const [text, setText] = useState(shown(value));
   const [editing, setEditing] = useState(false);
   useEffect(() => {
-    if (!editing) setText(String(value));
+    if (!editing) setText(shown(value));
   }, [value, editing]);
   const commit = () => {
     setEditing(false);
     // the box shows a rounded figure: left as it was, it must not push that rounding back into the job
     if (text.trim() !== '' && Number.isFinite(Number(text)) && Number(text) !== value) onCommit(Number(text));
     // back to the current value; when the commit goes through, the new value arrives right after and replaces it
-    setText(String(value));
+    setText(shown(value));
   };
   return (
     <input
       {...rest}
-      className={input}
+      className={`${input} ${warn ? '!text-rose-600' : ''}`}
       type="number"
       inputMode="decimal"
       // emptied and left, this box goes back to its last value (see commit), so it must not be refilled with 0
@@ -163,6 +167,21 @@ export function CostsStage({ draft, patch, rules, h, lessons, nameHints }: Props
     const discountType = change.discountType ?? g.discountType ?? 'percent';
     const discount = Math.max(0, change.discount ?? g.discount ?? 0);
     setGroup(g.id, { discountType, discount: discountType === 'percent' ? Math.min(100, discount) : discount });
+  };
+  /**
+   * A heading sold at `price` (after its discount, as the quote shows it): the markup that gives that price. Under the
+   * heading's cost the markup goes below 0, down to -100% for a price of 0. A heading with no cost, or 100% off, has
+   * no price to set.
+   */
+  const priceHeading = (g: CostGroup, price: number) => {
+    const cost = h.headings.find((x) => x.id === g.id)?.cost ?? 0;
+    const off = Number(g.discount) || 0;
+    const percent = (g.discountType ?? 'percent') === 'percent';
+    if (!(cost > 0) || (percent && off >= 100)) return;
+    const p = Math.max(0, price);
+    // what the markup has to give before the discount comes off
+    const list = percent ? p / (1 - off / 100) : p + off;
+    setGroup(g.id, { markup: Math.min(MAX_MARKUP, Math.max(-100, (list / cost - 1) * 100)) });
   };
   /** a heading moves one place up (-1) or down (+1), with every row under it; the quote lists the headings in this order */
   const moveGroup = (id: number, by: -1 | 1) => {
@@ -249,12 +268,15 @@ export function CostsStage({ draft, patch, rules, h, lessons, nameHints }: Props
             const inside = items.filter((i) => i.groupId === g.id);
             const sums = h.headings.find((x) => x.id === g.id);
             const discounted = !!sums && sums.off > 0;
-            const belowCost = !!sums && discounted && sums.cost > 0 && sums.price < sums.cost - 0.005;
+            const belowCost = !!sums && sums.cost > 0 && sums.price < sums.cost - 0.005;
+            const headingMarkup = agreed === null ? g.markup : sums?.markup ?? 0;
+            /** nothing to price: no cost under the heading yet, or all of it taken off */
+            const unpriceable = !sums || !(sums.cost > 0) || ((g.discountType ?? 'percent') === 'percent' && (Number(g.discount) || 0) >= 100);
             return (
               <section key={g.id} aria-label={g.name || 'หัวข้อ'} className="rounded-2xl border border-violet-300 bg-violet-50 shadow-[0_1px_2px_rgba(103,58,183,0.08),0_8px_20px_-6px_rgba(103,58,183,0.22)] p-3 md:p-4">
-                {/* on a phone the name and the delete button share the first line, the discount and the margin the second */}
-                <div className="grid grid-cols-[1fr_7rem] md:grid-cols-[1fr_auto_5.5rem_auto] gap-2 md:gap-3 items-end mb-3">
-                  <div className="min-w-0 order-1 md:order-none">
+                {/* below 1024px the name and the buttons share the first line, the discount and the margin the second, the price the third */}
+                <div className="grid grid-cols-[1fr_7rem] lg:grid-cols-[1fr_auto_5.5rem_7.5rem_auto] gap-2 md:gap-3 items-end mb-3">
+                  <div className="min-w-0 order-1 lg:order-none">
                     <label className="pb-label flex items-center gap-2 font-bold text-ink">
                       <span aria-label={`หัวข้อที่ ${gi + 1}`} className="w-6 h-6 rounded-full bg-[#673AB7] text-white text-xs font-semibold inline-flex items-center justify-center shrink-0">{gi + 1}</span>
                       ชื่อหัวข้อ
@@ -262,7 +284,7 @@ export function CostsStage({ draft, patch, rules, h, lessons, nameHints }: Props
                     <input className={`${input} font-medium`} aria-label="ชื่อหัวข้อ" value={g.name} placeholder="เช่น ซุ้มดอกไม้" onChange={(e) => setGroup(g.id, { name: e.target.value })} />
                   </div>
                   {/* taken off the price the margin gives, for the whole heading: a share of it, or an amount */}
-                  <div className="min-w-0 order-3 md:order-none">
+                  <div className="min-w-0 order-3 lg:order-none">
                     <label className="pb-label">ส่วนลด</label>
                     <div className="flex gap-2">
                       <input className={`${input} min-w-0 flex-1 max-md:max-w-[9rem] max-md:!px-2.5 md:flex-none md:!w-24`} type="number" min="0" inputMode="decimal" aria-label="ส่วนลดของหัวข้อ" disabled={agreed !== null} value={g.discount || ''} placeholder="0" onChange={(e) => setDiscount(g, { discount: num(e.target.value) })} />
@@ -272,11 +294,17 @@ export function CostsStage({ draft, patch, rules, h, lessons, nameHints }: Props
                       </select>
                     </div>
                   </div>
-                  <div className="order-4 md:order-none">
+                  <div className="order-4 lg:order-none">
                     <label className="pb-label">Margin (%)</label>
-                    <CommitNumber min="0" max="95" step="0.1" aria-label="Margin ของหัวข้อ" disabled={agreed !== null} value={Number(markupToMargin(agreed === null ? g.markup : sums?.markup ?? 0).toFixed(1))} onCommit={(m) => setGroup(g.id, { markup: marginToMarkup(Math.min(95, Math.max(0, m))) })} />
+                    {/* below 0 when the heading sells under its cost; a price of 0 has no margin to show */}
+                    <CommitNumber min="-1000" max="95" step="0.1" aria-label="Margin ของหัวข้อ" placeholder="—" warn={headingMarkup < 0} disabled={agreed !== null} value={headingMarkup <= -100 ? NaN : Number(markupToMargin(headingMarkup).toFixed(1))} onCommit={(m) => setGroup(g.id, { markup: marginToMarkup(Math.min(95, Math.max(-1000, m))) })} />
                   </div>
-                  <div className="order-2 md:order-none justify-self-end md:justify-self-auto flex items-center gap-1 mb-0.5">
+                  <div className="order-5 col-span-2 lg:col-span-1 lg:order-none">
+                    <label className="pb-label">ราคาขาย (บาท)</label>
+                    {/* what the heading sells at after its discount (the quote's line): typed in, the margin follows */}
+                    <CommitNumber min="0" step="1" aria-label="ราคาขายของหัวข้อ" warn={belowCost} disabled={agreed !== null || unpriceable} title={unpriceable && agreed === null ? 'ใส่ต้นทุนในหัวข้อนี้ก่อน' : undefined} value={Number((sums?.price ?? 0).toFixed(2))} onCommit={(p) => priceHeading(g, p)} />
+                  </div>
+                  <div className="order-2 lg:order-none justify-self-end lg:justify-self-auto flex items-center gap-1 mb-0.5">
                     <button type="button" onClick={(e) => { moveGroup(g.id, -1); keepInView(e.currentTarget); }} disabled={gi === 0} aria-label="ย้ายหัวข้อขึ้น" title="ย้ายหัวข้อขึ้น" className={nudgeHeading}>
                       <ArrowUp className="w-4 h-4" />
                     </button>
@@ -357,7 +385,7 @@ export function CostsStage({ draft, patch, rules, h, lessons, nameHints }: Props
                     {discounted && <> · ลด <span className="font-semibold text-ink">฿{fmt(sums.off)}</span></>} · ราคาขาย{' '}
                     <span className={`font-semibold ${belowCost ? 'text-rose-600' : 'text-ink'}`}>฿{fmt(sums?.price ?? 0)}</span>
                     {/* with a discount the heading earns less than its Margin box says: show what is left, and say so when it sells under cost */}
-                    {discounted && <span className={belowCost ? 'font-medium text-rose-600' : ''}> ({belowCost ? 'ต่ำกว่าทุน' : `Margin หลังลด ${sums.netMargin.toFixed(1)}%`})</span>}
+                    {(discounted || belowCost) && <span className={belowCost ? 'font-medium text-rose-600' : ''}> ({belowCost ? 'ต่ำกว่าทุน' : `Margin หลังลด ${sums.netMargin.toFixed(1)}%`})</span>}
                   </p>
                 </div>
               </section>

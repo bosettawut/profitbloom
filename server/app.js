@@ -712,7 +712,7 @@ function readProjectBody(body, existing, categories = COST_CATEGORIES) {
       ? body.costGroups.slice(0, 100).map((g) => {
           const discountType = DISCOUNT_TYPES.includes(g?.discountType) ? g.discountType : 'percent';
           // a share cannot be more than all of the price; an amount is capped at the heading's price when it is worked out
-          return { id: g?.id, name: str(g?.name, 200), markup: num(g?.markup, { min: -100, max: 1000 }), discountType, discount: num(g?.discount, { min: 0, max: discountType === 'percent' ? 100 : 1e12 }) };
+          return { id: g?.id, name: str(g?.name, 200), markup: num(g?.markup, { min: -100, max: 1e6 }), discountType, discount: num(g?.discount, { min: 0, max: discountType === 'percent' ? 100 : 1e12 }) };
         })
       : null,
     items: Array.isArray(body.costItems)

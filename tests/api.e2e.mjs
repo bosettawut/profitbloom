@@ -1013,8 +1013,8 @@ ok('เปิดใช้งานแล้ว ร้าน A login ได้ + 
   ok('แก้ช่องอื่น หัวข้อและ markup ไม่เปลี่ยน', r.data.costGroups.length === 2 && r.data.costGroups[0].markup === 50 && r.data.costGroups[1].markup === 0 && r.data.costItems.length === 3, JSON.stringify(r.data.costGroups));
   r = await A.call('PUT', `/projects/${d.id}`, { profitMargin: 20 });
   ok('ส่ง markup เดียวทั้งงาน (ไม่ส่งหัวข้อ) → ตั้งทุกหัวข้อเท่ากัน', r.data.costGroups.every((g) => g.markup === 20) && Math.abs(r.data.profitMargin - 20) < 1e-9, JSON.stringify(r.data.costGroups));
-  r = await A.call('PUT', `/projects/${d.id}`, { costGroups: [{ id: 1, name: 'x', markup: 5000 }, { id: 2, name: 'y', markup: -500 }], costItems: [] });
-  ok('markup นอกช่วงถูกปรับเข้า −100…1000', r.data.costGroups[0].markup === 1000 && r.data.costGroups[1].markup === -100, JSON.stringify(r.data.costGroups));
+  r = await A.call('PUT', `/projects/${d.id}`, { costGroups: [{ id: 1, name: 'x', markup: 5e6 }, { id: 2, name: 'y', markup: -500 }, { id: 3, name: 'z', markup: 1900 }], costItems: [] });
+  ok('markup นอกช่วงถูกปรับเข้า −100…1,000,000 (Margin 95% = markup 1900 เก็บได้ตามที่ใส่)', r.data.costGroups[0].markup === 1e6 && r.data.costGroups[1].markup === -100 && r.data.costGroups[2].markup === 1900, JSON.stringify(r.data.costGroups));
   r = await B.call('PUT', `/projects/${d.id}`, { costGroups: [] });
   ok('ร้านอื่นแก้หัวข้อของเราไม่ได้', r.status === 404);
   await A.call('DELETE', `/projects/${d.id}`);
