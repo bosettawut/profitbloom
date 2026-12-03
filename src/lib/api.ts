@@ -64,6 +64,8 @@ export interface CostGroup {
   discountType?: 'percent' | 'baht';
   /** taken off the price the markup gives: a share of it in %, or an amount in baht */
   discount?: number;
+  /** the lines of detail the quote shows under this heading's line (set on the quote page; [] = none) */
+  quoteDetails?: string[];
 }
 
 export interface CostItem {
@@ -180,6 +182,10 @@ export interface QuoteItem {
   total: number;
   /** on a 'line' quote: this line's amount rounds up to a whole baht as soon as it has a fraction */
   roundUp: boolean;
+  /** lines of detail printed under the line's name, without costs ([] = none) */
+  details?: string[];
+  /** a line that follows a heading of the job: the heading's items as lines of detail, for "แสดงรายการในหัวข้อ" (never printed) */
+  rows?: string[];
 }
 
 export interface Quote {
@@ -378,7 +384,9 @@ export interface QuoteChange {
   details?: Array<{ label: string; from: string; to: string }>;
 }
 export type QuoteInput = Partial<Omit<Quote, 'items'>> & CustomerUpdate & {
-  items?: Array<Pick<QuoteItem, 'description' | 'quantity' | 'unitPrice'> & { unit?: string; roundUp?: boolean }>;
+  items?: Array<Pick<QuoteItem, 'description' | 'quantity' | 'unitPrice'> & { unit?: string; roundUp?: boolean; details?: string[] }>;
+  /** a quote that follows its job: each line's details, in the lines' order (its lines themselves are the job's) */
+  lineDetails?: string[][];
 };
 
 export class ApiError extends Error {

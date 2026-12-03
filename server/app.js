@@ -35,6 +35,22 @@ const route = (fn) => (req, res, next) => {
 };
 
 const str = (v, max = 500) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+/** the lines of detail a quote line shows under its name, as sent: kept as a JSON list, '' for none */
+const detailsIn = (v) => {
+  if (!Array.isArray(v)) return '';
+  const list = v.slice(0, 50).map((s) => str(s, 300)).filter((s) => s !== '');
+  return list.length ? JSON.stringify(list) : '';
+};
+/** a kept list of detail lines, for the screens */
+const detailsOut = (s) => {
+  if (!s) return [];
+  try {
+    const v = JSON.parse(s);
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+};
 const num = (v, { min = -Infinity, max = Infinity } = {}) => {
   const n = Number(v);
   if (!Number.isFinite(n)) return 0;
@@ -662,7 +678,7 @@ async function serializeProject(p) {
     reviewedAt: p.reviewed_at,
     createdDate: thaiDate(p.created_at),
     updatedAt: p.updated_at,
-    costGroups: groups.map((g) => ({ id: g.id, name: g.name, markup: g.markup, discountType: g.discount_type, discount: g.discount })),
+    costGroups: groups.map((g) => ({ id: g.id, name: g.name, markup: g.markup, discountType: g.discount_type, discount: g.discount, quoteDetails: detailsOut(g.quote_details) })),
     costItems: items.map((i) => ({
       id: i.id,
       groupId: i.group_id,
@@ -712,7 +728,7 @@ function readProjectBody(body, existing, categories = COST_CATEGORIES) {
       ? body.costGroups.slice(0, 100).map((g) => {
           const discountType = DISCOUNT_TYPES.includes(g?.discountType) ? g.discountType : 'percent';
           // a share cannot be more than all of the price; an amount is capped at the heading's price when it is worked out
-          return { id: g?.id, name: str(g?.name, 200), markup: num(g?.markup, { min: -100, max: 1e6 }), discountType, discount: num(g?.discount, { min: 0, max: discountType === 'percent' ? 100 : 1e12 }) };
+          return { id: g?.id, name: str(g?.name, 200), markup: num(g?.markup, { min: -100, max: 1e6 }), discountType, discount: num(g?.discount, { min: 0, max: discountType === 'percent' ? 100 : 1e12 }), quoteDetails: detailsIn(g?.quoteDetails) };
         })
       : null,
     items: Array.isArray(body.costItems)
@@ -759,7 +775,9 @@ async function replaceCosts(projectId, d, oneMarkup = false) {
   for (const [idx, g] of groups.entries()) {
     const discountType = g.discountType ?? 'percent';
     const discount = g.discount ?? 0;
-    const { lastInsertRowid } = await db.prepare('INSERT INTO cost_groups (project_id, name, markup, discount_type, discount, sort) VALUES (?, ?, ?, ?, ?, ?) RETURNING id').run(projectId, g.name, g.markup, discountType, discount, idx);
+    const { lastInsertRowid } = await db
+      .prepare('INSERT INTO cost_groups (project_id, name, markup, discount_type, discount, sort, quote_details) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id')
+      .run(projectId, g.name, g.markup, discountType, discount, idx, g.quoteDetails ?? '');
     const id = Number(lastInsertRowid);
     if (known.has(g.id)) newId.set(g.id, id);
     saved.push({ id, name: g.name, markup: g.markup, discountType, discount });
@@ -941,9 +959,10 @@ async function serializeQuote(q, { withJob = false } = {}) {
   // for the quote's own page: which job it follows, and whether it still holds what the job gives it
   // (a quote from before jobs and quotes were tied can be behind until the job is next saved)
   let job;
+  let fresh = null;
   if (withJob && followsProject) {
     const p = await db.prepare('SELECT id, code, title FROM projects WHERE id = ?').get(q.project_id);
-    const fresh = await jobQuoteLines(q.project_id);
+    fresh = await jobQuoteLines(q.project_id);
     job = { id: String(p.id), code: p.code, title: p.title, price: fresh.price, inStep: await inStepWithJob(q, fresh) };
   }
   // the job this quote shares its customer, name and event date with: the job whose page opens it (an older copy has none)
@@ -953,7 +972,12 @@ async function serializeQuote(q, { withJob = false } = {}) {
     const own = p && (await jobQuote(p));
     if (own && Number(own.id) === Number(q.id)) linkedJob = { id: String(p.id), code: p.code, eventDate: p.event_date || '', priceFromQuote: p.agreed_price !== null };
   }
-  const lines = items.map((i) => ({ id: i.id, description: i.description, quantity: i.quantity, unit: i.unit, unitPrice: i.unit_price, roundUp: !!i.round_up }));
+  // a line that follows a heading of the job also brings the heading's items, for "แสดงรายการในหัวข้อ" (never printed)
+  const rowsOf = fresh && fresh.lines.length === items.length ? fresh.lines.map((l) => l.rows ?? []) : null;
+  const lines = items.map((i, n) => ({
+    id: i.id, description: i.description, quantity: i.quantity, unit: i.unit, unitPrice: i.unit_price, roundUp: !!i.round_up,
+    details: detailsOut(i.details), ...(rowsOf ? { rows: rowsOf[n] } : {}),
+  }));
   const receipt = await db
     .prepare('SELECT r.id, r.code, r.status, r.project_id, p.code AS project_code FROM receipts r LEFT JOIN projects p ON p.id = r.project_id WHERE r.quote_id = ? ORDER BY r.id DESC LIMIT 1')
     .get(q.id);
@@ -1054,7 +1078,7 @@ async function readQuoteBody(userId, body, existing) {
     rounding: ROUNDINGS.includes(body.rounding) ? body.rounding : undefined,
     status: body.status && QUOTE_STATUS[body.status] && body.status !== 'expired' ? body.status : undefined,
     items: Array.isArray(body.items)
-      ? body.items.slice(0, 500).map((i) => ({ description: str(i.description, 500), quantity: num(i.quantity, { min: 0 }), unit: str(i.unit, 30), unit_price: num(i.unitPrice, { min: 0 }), round_up: i.roundUp === true ? 1 : 0 }))
+      ? body.items.slice(0, 500).map((i) => ({ description: str(i.description, 500), quantity: num(i.quantity, { min: 0 }), unit: str(i.unit, 30), unit_price: num(i.unitPrice, { min: 0 }), round_up: i.roundUp === true ? 1 : 0, details: detailsIn(i.details) }))
       : null,
   };
 }
@@ -1089,12 +1113,12 @@ async function jobQuote(p) {
 async function jobQuoteLines(projectId) {
   const p = await db.prepare('SELECT profit_margin FROM projects WHERE id = ?').get(projectId);
   const items = await db.prepare('SELECT name, quantity, unit, price, is_extra, group_id FROM cost_items WHERE project_id = ? ORDER BY sort, id').all(projectId);
-  const groups = (await db.prepare('SELECT id, name, markup, discount_type, discount FROM cost_groups WHERE project_id = ? ORDER BY sort, id').all(projectId))
-    .map((g) => ({ id: g.id, name: g.name, markup: g.markup, discountType: g.discount_type, discount: g.discount }));
+  const groups = (await db.prepare('SELECT id, name, markup, discount_type, discount, quote_details FROM cost_groups WHERE project_id = ? ORDER BY sort, id').all(projectId))
+    .map((g) => ({ id: g.id, name: g.name, markup: g.markup, discountType: g.discount_type, discount: g.discount, quoteDetails: detailsOut(g.quote_details) }));
   return quoteLinesFromJob(items.map((i) => ({ name: i.name, quantity: i.quantity, unit: i.unit, price: i.price, isExtra: !!i.is_extra, groupId: i.group_id })), groups, p.profit_margin);
 }
 
-const lineRow = (i) => ({ description: i.description, quantity: i.quantity, unit: i.unit ?? '', unit_price: i.unitPrice, round_up: i.roundUp ? 1 : 0 });
+const lineRow = (i) => ({ description: i.description, quantity: i.quantity, unit: i.unit ?? '', unit_price: i.unitPrice, round_up: i.roundUp ? 1 : 0, details: detailsIn(i.details) });
 
 /** two lists of quote lines say the same thing */
 const sameLines = (a, b) => a.length === b.length && a.every((x, n) => {
@@ -1192,8 +1216,27 @@ async function syncJobFromQuote(job, quoteId, before, d, customerId) {
 
 async function replaceQuoteItems(quoteId, items) {
   await db.prepare('DELETE FROM quote_items WHERE quote_id = ?').run(quoteId);
-  const ins = db.prepare('INSERT INTO quote_items (quote_id, description, quantity, unit, unit_price, round_up, sort) VALUES (?, ?, ?, ?, ?, ?, ?)');
-  for (const [idx, i] of items.entries()) await ins.run(quoteId, i.description, i.quantity, i.unit ?? '', i.unit_price, i.round_up ? 1 : 0, idx);
+  const ins = db.prepare('INSERT INTO quote_items (quote_id, description, quantity, unit, unit_price, round_up, sort, details) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+  for (const [idx, i] of items.entries()) await ins.run(quoteId, i.description, i.quantity, i.unit ?? '', i.unit_price, i.round_up ? 1 : 0, idx, i.details ?? '');
+}
+
+/**
+ * The lines of detail typed on a quote that follows its job (its lines are the job's, so they are sent apart, in the
+ * lines' order): each goes on the quote's own line, and onto the job's heading behind that line, so it is still there
+ * when the job's next save rebuilds the quote's lines.
+ */
+async function applyLineDetails(quoteId, projectId, lineDetails) {
+  if (!Array.isArray(lineDetails)) return;
+  const items = await db.prepare('SELECT id FROM quote_items WHERE quote_id = ? ORDER BY sort, id').all(quoteId);
+  const fresh = projectId ? await jobQuoteLines(projectId) : null;
+  // the job's lines are the quote's, one for one (a quote that has not caught up with its job keeps them to itself)
+  const inStep = fresh && fresh.lines.length === items.length;
+  for (const [n, item] of items.entries()) {
+    const details = detailsIn(lineDetails[n]);
+    await db.prepare('UPDATE quote_items SET details = ? WHERE id = ?').run(details, item.id);
+    const groupId = inStep ? fresh.lines[n].groupId : null;
+    if (groupId) await db.prepare('UPDATE cost_groups SET quote_details = ? WHERE id = ? AND project_id = ?').run(details, groupId, projectId);
+  }
 }
 
 /** the job a quote belongs to, when the quote is the one its page opens (an older copy says nothing about the job) */
@@ -1306,6 +1349,8 @@ app.post('/api/quotes', route(async (req, res) => {
         d.vat_mode || req.user.vat_mode, d.rounding, lockedPrice, status,
         d.client_address, d.client_tax_id, d.client_branch, d.reference_no, d.credit_days, d.internal_note, follows ? 1 : 0);
     await replaceQuoteItems(Number(lastInsertRowid), d.items || []);
+    // a new quote for a job: the details typed before its first save
+    if (follows) await applyLineDetails(Number(lastInsertRowid), d.project_id, req.body.lineDetails);
     if (job) jobUpdated = (await syncJobFromQuote(job, lastInsertRowid, null, d, customerId)).changed;
     await syncProjectStatus(req.user.id, lastInsertRowid, d.project_id, status);
     await logActivity(req.user.id, 'quote_created', `ใบเสนอราคาใหม่ ${code}`, status === 'sent' ? 'ส่งแล้ว' : 'สร้างแล้ว');
@@ -1347,6 +1392,7 @@ app.put('/api/quotes/:id', route(async (req) => {
       .run(customerId, d.project_id, d.client_name, d.client_phone, d.client_email, d.project_title, d.event_date, d.valid_until, d.notes, d.tax_rate, d.discount_rate, d.wht_rate, d.vat_mode || existing.vat_mode, d.rounding || existing.rounding || 'baht', status,
         d.client_address, d.client_tax_id, d.client_branch, d.reference_no, d.credit_days, d.internal_note, existing.id, req.user.id);
     if (d.items) await replaceQuoteItems(existing.id, d.items);
+    else if (existing.follows_project && existing.project_id) await applyLineDetails(existing.id, existing.project_id, req.body.lineDetails);
     if (job) {
       const synced = await syncJobFromQuote(job, existing.id, existing, d, customerId);
       jobUpdated = synced.changed;

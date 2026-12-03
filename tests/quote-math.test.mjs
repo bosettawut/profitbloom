@@ -1,7 +1,7 @@
 // Rounding on a quote: line by line, to the satang, or the old whole-baht rule.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bahtUp, fitToPrice, headingDiscount, jobPricing, lineAmount, markupOf, projectPrice, quoteLinesFromJob, quoteTotals, toSatang, wholeBaht, wholeBahtShares } from '../shared/quote-math.js';
+import { bahtUp, detailRow, fitToPrice, headingDiscount, jobPricing, lineAmount, markupOf, projectPrice, quoteLinesFromJob, quoteTotals, toSatang, wholeBaht, wholeBahtShares } from '../shared/quote-math.js';
 
 const lines = [{ quantity: 3, unitPrice: 33.33 }];
 
@@ -164,7 +164,7 @@ test('headings rounded together add up to the job price, and a whole-baht headin
 
 test('the quote that follows a job lists its headings at what they sell for, and comes to the job price', () => {
   const groups = [
-    { id: 1, name: ' ซุ้ม ', markup: 25 },
+    { id: 1, name: ' ซุ้ม ', markup: 25, quoteDetails: ['กุหลาบแดง 10 ดอก'] },
     { id: 2, name: '', markup: 100, discountType: 'baht', discount: 100 },
     { id: 3, name: 'ยังไม่ใส่ราคา', markup: 30 },
     { id: 4, name: 'ไม่มีรายการ', markup: 30 },
@@ -179,12 +179,21 @@ test('the quote that follows a job lists its headings at what they sell for, and
   const { price, lines } = quoteLinesFromJob(items, groups);
   assert.equal(price, 11900);
   assert.equal(price, projectPrice(items, 0, groups));
-  // a heading with nothing costed under it is left out; one without a name is called by its place
+  // a heading with nothing costed under it is left out; one without a name is called by its place. Each line says
+  // which heading it is, brings the heading's items as rows of detail (no costs), and the details kept for it
   assert.deepEqual(lines, [
-    { description: 'ซุ้ม', quantity: 1, unit: '', unitPrice: 10000, roundUp: true },
-    { description: 'หัวข้อที่ 2', quantity: 1, unit: '', unitPrice: 1900, roundUp: true },
+    { description: 'ซุ้ม', quantity: 1, unit: '', unitPrice: 10000, roundUp: true, groupId: 1, rows: ['กุหลาบ × 10'], details: ['กุหลาบแดง 10 ดอก'] },
+    { description: 'หัวข้อที่ 2', quantity: 1, unit: '', unitPrice: 1900, roundUp: true, groupId: 2, rows: ['ค่าแรง × 2'], details: [] },
   ]);
   assert.equal(quoteTotals({ items: lines, rounding: 'line' }).afterDiscount, price);
+});
+
+test('an item as a line of detail: its name, then how many in what, never its cost', () => {
+  assert.equal(detailRow({ name: ' กุหลาบขาว ', quantity: 600, unit: 'ดอก', price: 35 }), 'กุหลาบขาว 600 ดอก');
+  assert.equal(detailRow({ name: 'ไฮเดรนเยีย', quantity: 1200, unit: 'ดอก' }), 'ไฮเดรนเยีย 1,200 ดอก');
+  assert.equal(detailRow({ name: 'โครงซุ้ม', quantity: 1, unit: '' }), 'โครงซุ้ม');
+  assert.equal(detailRow({ name: 'แจกัน', quantity: 3 }), 'แจกัน × 3');
+  assert.equal(detailRow({ name: 'ผ้า', quantity: 2.5, unit: 'เมตร' }), 'ผ้า 2.5 เมตร');
 });
 
 test('headings with satang are rounded together, so the lines still add up to the whole-baht job price', () => {

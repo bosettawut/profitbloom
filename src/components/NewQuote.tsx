@@ -11,6 +11,7 @@ import { QUOTE_STATUS_OPTIONS, StatusDialog } from './StatusDialog';
 import { useCustomerContactPrompt, type TypedContact } from './CustomerContactPrompt';
 import { useQuoteChangePrompt } from './job/QuoteChangePrompt';
 import { useLeaveGuard } from '../lib/leave';
+import { LineDetails } from './LineDetails';
 import { fitToPrice, lineAmount, quoteLinesFromJob, quoteTotals, toSatang } from '../../shared/quote-math.js';
 
 interface QuoteItem {
@@ -23,6 +24,10 @@ interface QuoteItem {
   total: number;
   /** round this line's amount up to a whole baht as soon as it has a fraction */
   roundUp?: boolean;
+  /** lines of detail printed under the name, without costs */
+  details?: string[];
+  /** a line that follows a job's heading: the heading's items, for "แสดงรายการในหัวข้อ" */
+  rows?: string[];
 }
 
 interface NewQuoteProps {
@@ -218,7 +223,7 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
    */
   const current = JSON.stringify({
     quoteData, customerId, status, taxRate, discountRate, whtRate, vatMode, rounding,
-    items: quoteItems.map(({ description, quantity, unit, unitPrice, roundUp }) => ({ description, quantity, unit: unit ?? '', unitPrice, roundUp: !!roundUp })),
+    items: quoteItems.map(({ description, quantity, unit, unitPrice, roundUp, details }) => ({ description, quantity, unit: unit ?? '', unitPrice, roundUp: !!roundUp, details: details ?? [] })),
   });
   const [saved, setSaved] = useState<string | null>(null);
   useEffect(() => {
@@ -287,6 +292,8 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
     }]);
   };
 
+  /** the lines of detail under one line (what the customer reads under its name: never its costs) */
+  const setDetails = (id: number, details: string[]) => setQuoteItems((items) => items.map((i) => (i.id === id ? { ...i, details } : i)));
   const removeQuoteItem = (id: number) => {
     setQuoteItems(items => items.filter(item => item.id !== id));
   };
@@ -339,13 +346,14 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
         whtRate,
         vatMode,
         status: nextStatus === 'expired' ? undefined : nextStatus,
-        // the lines, the discount and the rounding of a quote tied to a job are the job's: the server fills them in
-        ...(follows ? {} : {
+        // the lines, the discount and the rounding of a quote tied to a job are the job's: the server fills them in, and
+        // only the lines of detail under them are sent, in their order
+        ...(follows ? { lineDetails: quoteItems.map((item) => item.details ?? []) } : {
           discountRate,
           rounding,
           items: quoteItems
             .filter(item => item.description.trim() || item.total > 0)
-            .map(({ description, quantity, unit, unitPrice, roundUp }) => ({ description, quantity, unit: unit ?? '', unitPrice, roundUp: !!roundUp })),
+            .map(({ description, quantity, unit, unitPrice, roundUp, details }) => ({ description, quantity, unit: unit ?? '', unitPrice, roundUp: !!roundUp, details: details ?? [] })),
         }),
       };
       const saved = savedId ? await api.updateQuote(savedId, body) : await api.createQuote(body);
@@ -836,12 +844,16 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
                   {/* Cards: phones, tablets and small laptops */}
                   <div className="block xl:hidden space-y-3">
                     {quoteItems.map((item, index) => (
-                      <div key={item.id} className="bg-gray-50 p-4 rounded-lg border flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium text-ink break-words">{index + 1}. {item.description}</p>
-                          <p className="text-xs text-ink-muted mt-1">{item.quantity}{item.unit ? ` ${item.unit}` : ''} × {money(item.unitPrice)}</p>
+                      <div key={item.id} className="bg-gray-50 p-4 rounded-lg border">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-ink break-words">{index + 1}. {item.description}</p>
+                            <p className="text-xs text-ink-muted mt-1">{item.quantity}{item.unit ? ` ${item.unit}` : ''} × {money(item.unitPrice)}</p>
+                          </div>
+                          <span className="font-medium text-ink whitespace-nowrap">{money(item.total)}</span>
                         </div>
-                        <span className="font-medium text-ink whitespace-nowrap">{money(item.total)}</span>
+                        {/* the card's whole width, under the line and its amount */}
+                        <LineDetails details={item.details ?? []} rows={item.rows} onChange={(details) => setDetails(item.id, details)} />
                       </div>
                     ))}
                   </div>
@@ -868,14 +880,22 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
                       </thead>
                       <tbody>
                         {quoteItems.map((item, index) => (
-                          <tr key={item.id} className="border-t border-line">
-                            <td className="px-1 py-4 text-center text-ink-muted">{index + 1}</td>
-                            <td className="px-3 py-4 text-ink font-medium break-words">{item.description}</td>
-                            <td className="px-3 py-4 text-right text-ink">{item.quantity}</td>
-                            <td className="px-3 py-4 text-ink">{item.unit}</td>
-                            <td className="px-3 py-4 text-right text-ink whitespace-nowrap">{money(item.unitPrice)}</td>
-                            <td className="px-3 py-4 text-right text-ink font-medium whitespace-nowrap">{money(item.total)}</td>
-                          </tr>
+                          <React.Fragment key={item.id}>
+                            <tr className="border-t border-line">
+                              <td className="px-1 pt-4 pb-2 text-center text-ink-muted">{index + 1}</td>
+                              <td className="px-3 pt-4 pb-2 text-ink font-medium break-words">{item.description}</td>
+                              <td className="px-3 pt-4 pb-2 text-right text-ink">{item.quantity}</td>
+                              <td className="px-3 pt-4 pb-2 text-ink">{item.unit}</td>
+                              <td className="px-3 pt-4 pb-2 text-right text-ink whitespace-nowrap">{money(item.unitPrice)}</td>
+                              <td className="px-3 pt-4 pb-2 text-right text-ink font-medium whitespace-nowrap">{money(item.total)}</td>
+                            </tr>
+                            <tr>
+                              <td />
+                              <td colSpan={5} className="px-3 pb-4">
+                                <LineDetails details={item.details ?? []} rows={item.rows} onChange={(details) => setDetails(item.id, details)} />
+                              </td>
+                            </tr>
+                          </React.Fragment>
                         ))}
                       </tbody>
                     </table>
@@ -932,6 +952,7 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
                       />
                     </div>
                   </div>
+                  <LineDetails details={item.details ?? []} onChange={(details) => setDetails(item.id, details)} />
                   {rounding === 'line' && (
                     <label className="flex items-center gap-2 text-sm text-ink">
                       <input
@@ -989,7 +1010,8 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
               </thead>
               <tbody>
                 {quoteItems.map((item, index) => (
-                  <tr key={item.id} className="border-t border-line hover:bg-canvas/60">
+                  <React.Fragment key={item.id}>
+                  <tr className="border-t border-line hover:bg-canvas/60">
                     <td className="px-1 py-3 text-center text-ink-muted">{index + 1}</td>
                     <td className="px-2 py-3">
                       <input
@@ -1056,6 +1078,13 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
                       </button>
                     </td>
                   </tr>
+                  <tr>
+                    <td />
+                    <td colSpan={rounding === 'line' ? 7 : 6} className="px-2 pb-3">
+                      <LineDetails details={item.details ?? []} onChange={(details) => setDetails(item.id, details)} />
+                    </td>
+                  </tr>
+                  </React.Fragment>
                 ))}
               </tbody>
             </table>
