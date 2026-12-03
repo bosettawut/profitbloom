@@ -80,9 +80,10 @@ export const QuoteDocument = forwardRef<HTMLDivElement, QuoteDocumentProps>(func
       {/* Seller + title */}
       <div className="flex justify-between items-start gap-8 pb-6 border-b-2 border-[#673AB7]">
         <div className="flex gap-4 items-start">
-          <img src={brandLogo(user)} alt="" style={{ width: 64, height: 64, objectFit: 'contain' }} />
+          {/* a shop that has set no logo or name in Settings gets none: never ProfitBloom's */}
+          {brandLogo(user) && <img src={brandLogo(user)} alt="" style={{ width: 64, height: 64, objectFit: 'contain' }} />}
           <div style={{ maxWidth: 330 }}>
-            <p style={{ fontSize: 18, fontWeight: 700 }}>{brandName(user)}</p>
+            {brandName(user) && <p style={{ fontSize: 18, fontWeight: 700 }}>{brandName(user)}</p>}
             {user.businessAddress && <p className="text-[#5B566D] mt-1 leading-relaxed">{user.businessAddress}</p>}
             {user.businessPhone && <p className="text-[#5B566D]">โทร {user.businessPhone}</p>}
             {user.businessTaxId && <p className="text-[#5B566D]">เลขประจำตัวผู้เสียภาษี {user.businessTaxId}</p>}

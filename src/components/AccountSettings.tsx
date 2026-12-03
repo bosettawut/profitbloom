@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { BarChart3, ChevronRight, Crown, ImagePlus, LogOut, MonitorSmartphone, Plus, Receipt, Save, ShieldCheck, Trash2, Users } from 'lucide-react';
 import { api, User, type ShopCategory, type VatMode } from '../lib/api';
-import { APP_LOGO, APP_NAME, resizeLogo } from '../lib/brand';
+import { resizeLogo } from '../lib/brand';
 import { useLeaveGuard } from '../lib/leave';
 import { COST_CATEGORIES, DEFAULT_RULES, withDefaults, type Rules } from '../lib/decision';
 
@@ -222,17 +222,23 @@ export function AccountSettings({ user, onUserUpdated, onLogout, onLogoutAll, on
             <div className="pb-card p-6 md:p-8 space-y-4 order-1">
               <div>
                 <h3 className="text-base md:text-lg text-ink font-semibold">ร้าน / บริษัท</h3>
-                <p className="text-sm text-ink-muted">ชื่อและโลโก้นี้จะแสดงบนใบเสนอราคาและใบเสร็จที่ส่งให้ลูกค้า</p>
+                <p className="text-sm text-ink-muted">ชื่อและโลโก้นี้จะแสดงบนใบเสนอราคาและใบเสร็จที่ส่งให้ลูกค้า และในเมนูด้านข้าง</p>
               </div>
 
               <div className="flex flex-col sm:flex-row sm:items-center xl:flex-col xl:items-start 2xl:flex-row 2xl:items-center gap-5 py-2">
-                {/* live preview of the top of a quote: the menu always shows ProfitBloom's own */}
+                {/* live preview of the top of a quote: nothing stands in for what the shop has not set yet */}
                 <div className="flex items-center gap-3 rounded-2xl px-4 py-3 bg-white border border-line sm:w-64 shrink-0">
                   <div className="w-11 h-11 shrink-0">
-                    <img src={form.businessLogo || APP_LOGO} alt="" className="w-full h-full object-contain" />
+                    {form.businessLogo ? (
+                      <img src={form.businessLogo} alt="" className="w-full h-full object-contain" />
+                    ) : (
+                      <div aria-label="ยังไม่มีโลโก้" className="w-full h-full rounded-xl border border-dashed border-line text-ink-muted flex items-center justify-center">
+                        <ImagePlus className="w-5 h-5" />
+                      </div>
+                    )}
                   </div>
                   <div className="min-w-0">
-                    <p className="font-semibold text-ink truncate">{form.businessName.trim() || APP_NAME}</p>
+                    <p className={`truncate ${form.businessName.trim() ? 'font-semibold text-ink' : 'text-ink-muted'}`}>{form.businessName.trim() || 'ชื่อร้านของคุณ'}</p>
                     <p className="text-xs text-ink-muted">ตัวอย่างบนใบเสนอราคา</p>
                   </div>
                 </div>
@@ -245,7 +251,7 @@ export function AccountSettings({ user, onUserUpdated, onLogout, onLogoutAll, on
                   {form.businessLogo && (
                     <button type="button" onClick={() => setForm((f) => ({ ...f, businessLogo: '' }))} className="pb-btn-secondary !text-rose-600">
                       <Trash2 className="w-4 h-4" />
-                      ใช้โลโก้ ProfitBloom
+                      ลบโลโก้
                     </button>
                   )}
                   <p className="w-full text-xs text-ink-muted">PNG, JPG หรือ WebP ภาพสี่เหลี่ยมจัตุรัสพื้นใสจะดูดีที่สุด</p>
@@ -254,7 +260,7 @@ export function AccountSettings({ user, onUserUpdated, onLogout, onLogoutAll, on
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="md:col-span-2">
-                  <label className="pb-label">ชื่อร้าน / บริษัท (แสดงแทน ProfitBloom)</label>
+                  <label className="pb-label">ชื่อร้าน / บริษัท</label>
                   <input className={inputClass} value={form.businessName} onChange={set('businessName')} placeholder="เช่น ร้านดอกไม้บลูม" />
                 </div>
                 <div className="md:col-span-2">

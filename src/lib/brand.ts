@@ -5,9 +5,9 @@ import type { User } from './api';
 export const APP_NAME = 'ProfitBloom';
 export const APP_LOGO = defaultLogo;
 
-/** The shop's own branding on what it sends its customers (quotes, receipts), ProfitBloom's until it is set in Settings. */
-export const brandName = (user: User) => user.businessName.trim() || 'ProfitBloom';
-export const brandLogo = (user: User) => user.businessLogo || defaultLogo;
+/** The shop's own name and logo, on what it sends its customers (quotes, receipts) and in the menu: what it set in Settings, nothing until then. */
+export const brandName = (user: User) => user.businessName.trim();
+export const brandLogo = (user: User) => user.businessLogo;
 
 /**
  * Shrinks an uploaded image so it fits in a 256px square and returns a data URL.

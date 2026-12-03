@@ -1,7 +1,7 @@
 import React from 'react';
 import { ClipboardCheck, Home, FolderOpen, Plus, FileText, BarChart3, Settings, Crown, LogOut, ShieldCheck, Users, ChevronsRight, Receipt } from 'lucide-react';
 import type { User } from '../lib/api';
-import { APP_LOGO, APP_NAME } from '../lib/brand';
+import { APP_LOGO, APP_NAME, brandLogo, brandName } from '../lib/brand';
 import { planName, trialDaysLeft } from '../lib/plans';
 
 interface SidebarProps {
@@ -96,6 +96,11 @@ export function Sidebar({ activeNav, setActiveNav, user, onLogout, compact = fal
               <ChevronsRight className="w-[18px] h-[18px]" />
             </button>
           )}
+          {brandLogo(user) && (
+            <div className="w-9 h-9 rounded-xl bg-white/95 p-1 shrink-0 mb-1" title={brandName(user) || undefined}>
+              <img src={brandLogo(user)} alt={brandName(user)} className="w-full h-full object-contain" />
+            </div>
+          )}
           <div className="w-9 h-9 rounded-full bg-[#eab308] text-[#35235e] text-sm font-semibold flex items-center justify-center" title={`${user.name} · ${user.email}`}>
             {user.name.charAt(0).toUpperCase()}
           </div>
@@ -139,6 +144,27 @@ export function Sidebar({ activeNav, setActiveNav, user, onLogout, compact = fal
         <ul className="space-y-1">{mainItems.map((i) => item(i))}</ul>
         <ul className="space-y-1 mt-6 pt-6 [@media(max-height:735px)]:mt-3 [@media(max-height:735px)]:pt-3 border-t border-white/15">{[...extraItems, ...(user.role === 'admin' ? [adminItem] : [])].map((i) => item(i, true))}</ul>
       </nav>
+
+      {/* the shop: its logo (when it has one) and name from Settings; until the name is set, a grey reminder that opens Settings */}
+      {brandName(user) ? (
+        <div className="relative flex items-center gap-3 px-2 py-1.5 mb-2">
+          {brandLogo(user) && (
+            <div className="w-9 h-9 rounded-xl bg-white/95 p-1 shrink-0">
+              <img src={brandLogo(user)} alt="" className="w-full h-full object-contain" />
+            </div>
+          )}
+          <p className="min-w-0 text-sm font-semibold truncate" title={brandName(user)}>{brandName(user)}</p>
+        </div>
+      ) : (
+        <button type="button" onClick={() => setActiveNav('settings')} className="relative flex items-center gap-3 px-2 py-1.5 mb-2 rounded-2xl text-left text-sm text-white/55 hover:text-white hover:bg-white/10 transition-colors">
+          {brandLogo(user) && (
+            <div className="w-9 h-9 rounded-xl bg-white/95 p-1 shrink-0">
+              <img src={brandLogo(user)} alt="" className="w-full h-full object-contain" />
+            </div>
+          )}
+          <span className="min-w-0 truncate">{brandLogo(user) ? 'ตั้งชื่อร้าน' : 'ตั้งชื่อและโลโก้ร้าน'}</span>
+        </button>
+      )}
 
       <div className="relative flex items-center gap-3 p-2 rounded-2xl bg-white/10">
         <div className="w-9 h-9 rounded-full bg-[#eab308] text-[#35235e] text-sm font-semibold flex items-center justify-center shrink-0">
