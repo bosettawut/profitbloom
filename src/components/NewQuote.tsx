@@ -816,7 +816,7 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
         <fieldset disabled={locked} className="min-w-0 m-0 p-0 border-0"><div role="group" aria-label="รายการใบเสนอราคา" className="mt-6">
           {follows ? (
             <>
-              <div role="note" aria-label="รายการมาจากโปรเจ็กต์" className="rounded-2xl bg-[#F7F6FA] px-4 py-3 mb-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div role="note" aria-label="รายการมาจากโปรเจ็กต์" className="rounded-2xl border border-violet-300 bg-violet-50 px-4 py-3 mb-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="flex items-center gap-2 text-sm font-medium text-ink">
                     <Link2 className="w-4 h-4 text-[#673AB7] shrink-0" />
@@ -831,6 +831,11 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
                   {job && !job.inStep && (
                     <button type="button" onClick={syncWithJob} className="pb-btn-secondary !py-2 !bg-white">อัปเดตใบนี้ตามโปรเจ็กต์</button>
                   )}
+                  {/* to look at the job (its page), or to change its lines and prices (its costs) */}
+                  <button type="button" onClick={() => backToProject('page')} className="pb-btn-secondary !py-2 !bg-white">
+                    <FolderOpen className="w-4 h-4" />
+                    ดูโปรเจ็กต์
+                  </button>
                   <button type="button" onClick={() => backToProject()} className="pb-btn-secondary !py-2 !bg-white">
                     <ArrowLeft className="w-4 h-4" />
                     กลับไปแก้โปรเจ็กต์
