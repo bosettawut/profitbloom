@@ -26,7 +26,7 @@ export interface QuoteDocData {
   whtRate?: number;
   vatMode: VatMode;
   rounding?: Rounding;
-  items: Array<{ description: string; quantity: number; unit?: string; unitPrice: number; roundUp?: boolean }>;
+  items: Array<{ description: string; quantity: number; unit?: string; unitPrice: number; roundUp?: boolean; details?: string[] }>;
 }
 
 /** what makes the sheet a receipt: its heading, the day the money came in and how, and the quote it was issued from */
@@ -148,7 +148,17 @@ export const QuoteDocument = forwardRef<HTMLDivElement, QuoteDocumentProps>(func
           {items.map((item, i) => (
             <tr key={i} style={{ borderBottom: '1px solid #ECEAF2' }}>
               <td className="text-center py-2.5 px-2 text-[#5B566D]">{i + 1}</td>
-              <td className="py-2.5 px-2">{item.description || '-'}</td>
+              <td className="py-2.5 px-2">
+                {item.description || '-'}
+                {/* the lines of detail the shop chose to show under the line (a quote only: a receipt shows the line alone) */}
+                {!receipt && (item.details ?? []).some((d) => d.trim()) && (
+                  <ul className="mt-1 space-y-0.5 text-[#5B566D]" style={{ fontSize: 12 }}>
+                    {item.details!.filter((d) => d.trim()).map((d, n) => (
+                      <li key={n} className="flex gap-1.5"><span aria-hidden>•</span><span>{d.trim()}</span></li>
+                    ))}
+                  </ul>
+                )}
+              </td>
               <td className="text-right py-2.5 px-2">{item.quantity.toLocaleString('th-TH')}{item.unit?.trim() ? ` ${item.unit.trim()}` : ''}</td>
               <td className="text-right py-2.5 px-2">{unitMoney(item.unitPrice)}</td>
               <td className="text-right py-2.5 px-2" style={{ fontWeight: 600 }}>{money(lineAmount(item, quote.rounding))}</td>

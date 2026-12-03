@@ -544,6 +544,14 @@ const MIGRATIONS = [
                      THEN (SELECT f.id FROM quotes f WHERE f.project_id = p.id AND f.follows_project = 1)
                      ELSE (SELECT n.id FROM quotes n WHERE n.project_id = p.id ORDER BY n.created_at DESC, n.id DESC LIMIT 1) END;
   `,
+
+  // 21 — a quote's line can show lines of detail under its name (for a job's heading: its items, without costs),
+  //      kept as a JSON list on the line; a job's heading keeps the same list, so a quote that follows the job keeps
+  //      it when the job's next save rebuilds the quote's lines ('' = none)
+  `
+  ALTER TABLE quote_items ADD COLUMN details TEXT NOT NULL DEFAULT '';
+  ALTER TABLE cost_groups ADD COLUMN quote_details TEXT NOT NULL DEFAULT '';
+  `,
 ];
 
 async function schemaVersion(q) {

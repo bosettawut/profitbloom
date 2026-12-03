@@ -139,6 +139,19 @@ export function projectPrice(costItems, markupPct, groups) {
  * add up to the job's price and a heading that was already a whole number of baht stays as it is; should that not be
  * possible, one line takes up the difference. `price` is null for a job with no price yet.
  */
+/**
+ * One of a heading's items as a line of detail on the quote, without its cost: the name, then how many in what
+ * ("ดอกกุหลาบขาว 600 ดอก"; with no unit, "× 3", and nothing for one).
+ */
+export function detailRow(item) {
+  const name = String(item.name ?? '').trim();
+  const q = Number(item.quantity) || 0;
+  const unit = String(item.unit ?? '').trim();
+  const qty = q.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  if (unit) return `${name} ${qty} ${unit}`;
+  return q === 1 ? name : `${name} × ${qty}`;
+}
+
 export function quoteLinesFromJob(costItems, groups, markupPct = 0, agreedPrice = null) {
   const planned = costItems.filter((i) => !i.isExtra);
   const worked = jobPricing(costItems, groups, markupPct);
@@ -147,7 +160,14 @@ export function quoteLinesFromJob(costItems, groups, markupPct = 0, agreedPrice 
   const used = worked.headings.map((h, n) => ({ ...h, place: n + 1 })).filter((h) => planned.some((i) => i.groupId === h.id));
   const costed = used.filter((h) => h.cost > 0);
   const chosen = costed.length ? costed : used;
-  const fromHeadings = chosen.map((h) => ({ description: (h.name || '').trim() || `หัวข้อที่ ${h.place}`, quantity: 1, unit: '', unitPrice: wholeBaht(h.price) }));
+  // each heading's line also says which heading it is, its items as rows of detail (for "แสดงรายการในหัวข้อ"), and the
+  // details the shop chose to show under it (kept on the heading, see quoteDetails)
+  const fromHeadings = chosen.map((h) => ({
+    description: (h.name || '').trim() || `หัวข้อที่ ${h.place}`, quantity: 1, unit: '', unitPrice: wholeBaht(h.price),
+    groupId: h.id,
+    rows: planned.filter((i) => i.groupId === h.id && String(i.name ?? '').trim()).map(detailRow),
+    details: (groups || []).find((g) => g.id === h.id)?.quoteDetails ?? [],
+  }));
   // items outside every heading (none on a job saved by this app) still come one by one
   const inHeading = new Set(worked.headings.map((h) => h.id));
   const loose = planned

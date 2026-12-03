@@ -1305,6 +1305,63 @@ ok('limit ติดลบ ไม่ error', r.status === 200, r.status);
   for (const id of [job.id, made.id]) await A.call('DELETE', `/projects/${id}`);
 }
 
+// --- lines of detail under a quote's line: a job's heading keeps them and its quote follows; a quote of its own keeps
+//     its own; a receipt shows none
+{
+  r = await A.call('POST', '/projects', {
+    title: 'งานรายละเอียด', projectType: 'งานแต่งงาน', client: 'คุณรายละเอียด', eventDate: '2027-03-01',
+    costGroups: [{ id: -1, name: 'ซุ้ม', markup: 50, quoteDetails: ['  ดอกกุหลาบ 600 ดอก ', '', 'โครง'] }, { id: -2, name: 'ทีม', markup: 20 }],
+    costItems: [
+      { name: 'ดอกกุหลาบ', category: 'material', quantity: 600, unit: 'ดอก', price: 30, groupId: -1 },
+      { name: 'โครงซุ้ม', category: 'rental', quantity: 1, price: 5000, groupId: -1 },
+      { name: 'ทีมจัด', category: 'labor', quantity: 3, price: 1000, groupId: -2 },
+      { name: '', category: 'other', quantity: 1, price: 0, groupId: -2 },
+    ],
+  });
+  let job = r.data;
+  ok('หัวข้อเก็บรายละเอียดที่จะโชว์ในใบเสนอราคา (ตัดช่องว่าง ทิ้งบรรทัดว่าง) หัวข้อที่ไม่มี → []', r.status === 201 && JSON.stringify(job.costGroups.map((g) => g.quoteDetails)) === JSON.stringify([['ดอกกุหลาบ 600 ดอก', 'โครง'], []]), JSON.stringify(job.costGroups));
+
+  r = await A.call('POST', '/quotes', { projectId: job.id, clientName: 'คุณรายละเอียด', projectTitle: 'งานรายละเอียด', lineDetails: [['ดอกกุหลาบ 600 ดอก', 'โครงซุ้ม'], ['ทีมจัด × 3']] });
+  let q = r.data;
+  ok('ใบที่ผูกกับงาน: รายละเอียดที่ส่งมาตอนสร้างอยู่บนบรรทัดของแต่ละหัวข้อ', r.status === 201 && q.followsProject && JSON.stringify(q.items.map((i) => i.details)) === JSON.stringify([['ดอกกุหลาบ 600 ดอก', 'โครงซุ้ม'], ['ทีมจัด × 3']]), JSON.stringify(q.items));
+  r = await A.call('GET', `/quotes/${q.id}`);
+  ok('หน้าใบเสนอราคาได้รายการในหัวข้อมาให้กด "แสดงรายการ" (ชื่อ จำนวน หน่วย ไม่มีต้นทุน ไม่เอาแถวที่ไม่มีชื่อ)', JSON.stringify(r.data.items.map((i) => i.rows)) === JSON.stringify([['ดอกกุหลาบ 600 ดอก', 'โครงซุ้ม'], ['ทีมจัด × 3']]) && !JSON.stringify(r.data.items).includes('30') , JSON.stringify(r.data.items.map((i) => i.rows)));
+  job = (await A.call('GET', `/projects/${job.id}`)).data;
+  ok('รายละเอียดที่ใส่ในใบ → ไปอยู่ที่หัวข้อของงานด้วย', JSON.stringify(job.costGroups.map((g) => g.quoteDetails)) === JSON.stringify([['ดอกกุหลาบ 600 ดอก', 'โครงซุ้ม'], ['ทีมจัด × 3']]), JSON.stringify(job.costGroups.map((g) => g.quoteDetails)));
+
+  // the job changes: its headings swap places, one is renamed and costs more; the quote's lines are rebuilt, the details go with their heading
+  const [g1, g2] = job.costGroups;
+  r = await A.call('PUT', `/projects/${job.id}`, {
+    costGroups: [{ ...g2, name: 'ทีมงาน' }, g1],
+    costItems: job.costItems.map((i) => ({ ...i, price: i.name === 'ทีมจัด' ? 1500 : i.price })),
+  });
+  q = (await A.call('GET', `/quotes/${q.id}`)).data;
+  ok('งานสลับหัวข้อ เปลี่ยนชื่อ และราคา → บรรทัดในใบเปลี่ยนตาม รายละเอียดตามหัวข้อของมันไป', r.status === 200 && JSON.stringify(q.items.map((i) => [i.description, i.details])) === JSON.stringify([['ทีมงาน', ['ทีมจัด × 3']], ['ซุ้ม', ['ดอกกุหลาบ 600 ดอก', 'โครงซุ้ม']]]), JSON.stringify(q.items.map((i) => [i.description, i.details, i.unitPrice])));
+
+  // typed on the quote page of a quote that follows its job: sent apart, in the lines' order
+  r = await A.call('PUT', `/quotes/${q.id}`, { lineDetails: [[], ['ดอกกุหลาบขาว 600 ดอก']], items: [{ description: 'แอบแก้บรรทัด', quantity: 1, unitPrice: 1 }] });
+  ok('แก้รายละเอียดในใบที่ผูกกับงาน → เปลี่ยนแค่รายละเอียด บรรทัดยังเป็นของงาน', r.status === 200 && JSON.stringify(r.data.items.map((i) => [i.description, i.details])) === JSON.stringify([['ทีมงาน', []], ['ซุ้ม', ['ดอกกุหลาบขาว 600 ดอก']]]), JSON.stringify(r.data.items.map((i) => [i.description, i.details])));
+  job = (await A.call('GET', `/projects/${job.id}`)).data;
+  ok('...และหัวข้อของงานได้รายละเอียดใหม่', JSON.stringify(job.costGroups.map((g) => g.quoteDetails)) === JSON.stringify([[], ['ดอกกุหลาบขาว 600 ดอก']]), JSON.stringify(job.costGroups.map((g) => g.quoteDetails)));
+
+  // a quote of its own: the details are on its lines, cut to 50 lines of 300 characters
+  r = await A.call('POST', '/quotes', { clientName: 'คุณใบเดี่ยว', items: [{ description: 'ช่อดอกไม้', quantity: 2, unitPrice: 1500, details: ['  ทิวลิป 10 ดอก ', '', 'x'.repeat(400), ...Array.from({ length: 60 }, (_, n) => `บรรทัด ${n}`)] }, { description: 'ค่าส่ง', quantity: 1, unitPrice: 300 }] });
+  const own = r.data;
+  const d0 = own.items[0].details;
+  ok('ใบที่พิมพ์เอง: รายละเอียดอยู่บนบรรทัด ตัดช่องว่าง ทิ้งบรรทัดว่าง ยาวไม่เกิน 300 ตัว ไม่เกิน 50 บรรทัด ไม่มี rows', r.status === 201 && d0[0] === 'ทิวลิป 10 ดอก' && d0[1].length === 300 && d0.length === 49 && JSON.stringify(own.items[1].details) === '[]' && own.items[0].rows === undefined, JSON.stringify([d0.length, d0[0], d0[1]?.length]));
+  r = await A.call('PUT', `/quotes/${own.id}`, { status: 'sent' });
+  ok('แก้แค่สถานะ → รายละเอียดไม่หาย', r.data.items[0].details.length === 49);
+
+  // a receipt shows none
+  await A.call('PUT', `/quotes/${own.id}`, { status: 'approved' });
+  r = await A.call('POST', `/quotes/${own.id}/receipt`, { paidDate: '2031-11-01', paymentMethod: 'transfer' });
+  ok('ใบเสร็จไม่มีรายละเอียดใต้บรรทัด', r.status === 201 && r.data.items.every((i) => !i.details || i.details.length === 0), JSON.stringify(r.data.items));
+  await A.call('POST', `/receipts/${r.data.id}/cancel`);
+  ok('ร้านอื่นแก้รายละเอียดใบนี้ไม่ได้', (await B.call('PUT', `/quotes/${q.id}`, { lineDetails: [['แอบแก้']] })).status === 404);
+  for (const id of [q.id, own.id]) await A.call('DELETE', `/quotes/${id}`);
+  await A.call('DELETE', `/projects/${job.id}`);
+}
+
 r = await A.call('POST', '/auth/logout');
 r = await A.call('GET', '/auth/me');
 ok('logout แล้ว me = null', r.data.user === null);
