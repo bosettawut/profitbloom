@@ -323,7 +323,7 @@ export function NewProject({ user, onCreated, onClose }: NewProjectProps) {
   const close = onClose;
 
   return (
-    <div className="p-5 md:p-10 pb-28 md:pb-10">
+    <div className="pb-framed p-5 md:p-10 pb-28 md:pb-10">
       <div className="mb-6 md:mb-8 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-2xl md:text-[1.75rem] font-semibold text-ink tracking-tight mb-1">สร้างโปรเจ็กต์ใหม่</h2>
