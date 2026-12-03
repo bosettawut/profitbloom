@@ -241,9 +241,6 @@ export function CostsStage({ draft, patch, rules, h, lessons, nameHints }: Props
             <h3 className="text-base md:text-lg font-semibold text-ink">รายการต้นทุน</h3>
             <p className="text-xs text-ink-muted">แบ่งต้นทุนเป็นหัวข้อ แต่ละหัวข้อตั้ง Margin ของตัวเองได้</p>
           </div>
-          <button type="button" onClick={addGroup} className="pb-btn-secondary !py-2 shrink-0">
-            <Plus className="w-4 h-4" /> เพิ่มหัวข้อ
-          </button>
         </div>
 
         <div className="space-y-4">
@@ -367,12 +364,10 @@ export function CostsStage({ draft, patch, rules, h, lessons, nameHints }: Props
             );
           })}
         </div>
-        {/* on a phone the headings make a long list: a second button at its end saves scrolling back up */}
-        {groups.length > 0 && (
-          <button type="button" onClick={addGroup} className="pb-btn-secondary !py-2 w-full mt-4 md:hidden">
-            <Plus className="w-4 h-4" /> เพิ่มหัวข้อ
-          </button>
-        )}
+        {/* a new heading goes at the end of the list, so the button to add one sits there, under the last heading */}
+        <button type="button" onClick={addGroup} className="pb-btn-secondary !py-2 w-full mt-4">
+          <Plus className="w-4 h-4" /> เพิ่มหัวข้อ
+        </button>
       </div>
 
       {/* the cost of every heading together, on a card of its own in the menu's dark purple */}
