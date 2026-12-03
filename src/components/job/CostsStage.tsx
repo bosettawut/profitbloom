@@ -36,8 +36,8 @@ const input = 'pb-input pb-input-sm';
 const narrow = 'max-xl:!px-2';
 /** the small round buttons beside a heading or a row: move it up, down (the end of the list greys them out) */
 const nudge = 'p-2 rounded-full text-ink-muted hover:text-[#673AB7] hover:bg-[#F1F0F5] disabled:opacity-30 disabled:pointer-events-none';
-/** a heading's own up and down: larger, filled in purple, so they stand apart from its rows' */
-const nudgeHeading = 'w-9 h-9 inline-flex items-center justify-center rounded-full bg-violet-100 text-[#673AB7] hover:bg-[#673AB7] hover:text-white transition-colors disabled:opacity-35 disabled:pointer-events-none';
+/** a heading's own up and down: larger, white with a purple ring on the heading's purple card, so they stand apart from its rows' */
+const nudgeHeading = 'w-9 h-9 inline-flex items-center justify-center rounded-full bg-white ring-1 ring-violet-200 text-[#673AB7] hover:bg-[#673AB7] hover:text-white hover:ring-[#673AB7] transition-colors disabled:opacity-35 disabled:pointer-events-none';
 /** the moved heading or row stays in sight: the button pressed is brought into view once the list has moved */
 const keepInView = (button: HTMLElement) => requestAnimationFrame(() => button.scrollIntoView({ block: 'nearest' }));
 let tempId = -1;
@@ -254,7 +254,7 @@ export function CostsStage({ draft, patch, rules, h, lessons, nameHints }: Props
             const discounted = !!sums && sums.off > 0;
             const belowCost = !!sums && discounted && sums.cost > 0 && sums.price < sums.cost - 0.005;
             return (
-              <section key={g.id} aria-label={g.name || 'หัวข้อ'} className="rounded-2xl border border-line p-3 md:p-4">
+              <section key={g.id} aria-label={g.name || 'หัวข้อ'} className="rounded-2xl border border-violet-200 bg-violet-50 p-3 md:p-4">
                 {/* on a phone the name and the delete button share the first line, the discount and the margin the second */}
                 <div className="grid grid-cols-[1fr_7rem] md:grid-cols-[1fr_auto_5.5rem_auto] gap-2 md:gap-3 items-end mb-3">
                   <div className="min-w-0 order-1 md:order-none">
@@ -289,11 +289,8 @@ export function CostsStage({ draft, patch, rules, h, lessons, nameHints }: Props
                   </div>
                 </div>
 
-                {/* the column names on a purple band, as on the quote; it reaches past the rows on both sides so its columns line up with theirs */}
-                <div className="hidden xl:block -mx-3 px-3 py-2 mb-2 rounded-xl bg-[#673AB7]">
-                  <div className="grid grid-cols-[1.4fr_1.2fr_0.55fr_0.7fr_0.85fr_0.9fr_auto] gap-3 px-1 text-xs font-medium text-white">
-                    <span>รายการ</span><span>หมวด</span><span>จำนวน</span><span>หน่วย</span><span>ราคา/หน่วย</span><span className="text-right">รวม</span><span className="w-24" />
-                  </div>
+                <div className="hidden xl:grid grid-cols-[1.4fr_1.2fr_0.55fr_0.7fr_0.85fr_0.9fr_auto] gap-3 px-1 pb-2 text-xs font-medium text-ink-muted">
+                  <span>รายการ</span><span>หมวด</span><span>จำนวน</span><span>หน่วย</span><span>ราคา/หน่วย</span><span className="text-right">รวม</span><span className="w-24" />
                 </div>
                 <div className="space-y-3 xl:space-y-2">
                   {inside.length === 0 && <p className="text-sm text-ink-muted py-3 text-center">ยังไม่มีรายการในหัวข้อนี้</p>}
@@ -309,7 +306,7 @@ export function CostsStage({ draft, patch, rules, h, lessons, nameHints }: Props
                       </>
                     );
                     return (
-                    <div key={i.id} className="grid grid-cols-2 sm:grid-cols-[1.5fr_0.6fr_0.8fr_0.9fr_1fr] xl:grid-cols-[1.4fr_1.2fr_0.55fr_0.7fr_0.85fr_0.9fr_auto] gap-2 xl:gap-3 items-center rounded-2xl xl:rounded-none bg-[#F7F6FA] xl:bg-transparent p-3 xl:p-0">
+                    <div key={i.id} className="grid grid-cols-2 sm:grid-cols-[1.5fr_0.6fr_0.8fr_0.9fr_1fr] xl:grid-cols-[1.4fr_1.2fr_0.55fr_0.7fr_0.85fr_0.9fr_auto] gap-2 xl:gap-3 items-center rounded-2xl xl:rounded-none bg-white xl:bg-transparent p-3 xl:p-0">
                       <div className="col-span-2 sm:col-span-5 xl:col-span-1 flex items-center gap-1 min-w-0">
                         <input className={`${input} min-w-0 flex-1`} aria-label="ชื่อรายการ" value={i.name} placeholder={nameHints?.[i.id] ?? 'เช่น ดอกกุหลาบขาว'} onChange={(e) => setItem(i.id, { name: e.target.value })} />
                         <div className="xl:hidden flex items-center shrink-0">{moves}</div>
