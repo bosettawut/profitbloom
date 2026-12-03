@@ -490,11 +490,12 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
     }
   };
 
+  /** the quote goes to the customer: saved as sent (an approved or turned-down one keeps its status), and the mail app opens when there is an email */
   const handleSend = async () => {
     if (locked) return;
-    if (!(await exportPdf())) return;
     const saved = await persist(status === 'approved' || status === 'rejected' ? status : 'sent');
     if (!saved) return;
+    showNotification(`${saved.status === 'sent' ? `บันทึก ${saved.code} เป็นส่งแล้ว` : `บันทึก ${saved.code} แล้ว`}${saved.clientEmail ? ' เปิดอีเมลให้แล้ว' : ''}`);
     if (saved.clientEmail) {
       // open the user's mail app with the quote summary; there is no server-side email
       const subject = `ใบเสนอราคา ${saved.code} - ${saved.projectTitle || saved.clientName}`;
@@ -510,9 +511,11 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
         '',
         user.businessName || user.name,
       ];
+      // the mail app is opened by an address change: everything is saved, so the page has nothing to ask before it
+      leave.pass();
       window.location.href = `mailto:${encodeURIComponent(saved.clientEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join('\n'))}`;
+      setTimeout(() => leave.stay(), 0);
     }
-    showNotification(`ดาวน์โหลด PDF แล้ว แนบไฟล์ในอีเมลเพื่อส่งให้ลูกค้า`);
   };
 
   const handleBack = () => {
@@ -710,6 +713,12 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
                 <Download className="w-6 h-6" />
                 {exporting ? 'กำลังสร้าง PDF...' : 'ดาวน์โหลด PDF'}
               </button>
+              {!locked && (
+                <button onClick={handleSend} disabled={saving || exporting} className={`${action} !text-[#673AB7]`}>
+                  <Send className="w-6 h-6" />
+                  ส่งใบเสนอราคา
+                </button>
+              )}
               {savedId && status === 'approved' && !locked && (
                 <button onClick={startReceipt} disabled={saving} className={`${action} !text-[#673AB7]`}>
                   <ReceiptIcon className="w-6 h-6" />
