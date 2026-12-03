@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Lightbulb, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Lightbulb, Plus, Trash2 } from 'lucide-react';
 import type { CostGroup, CostItem, Project } from '../../lib/api';
 import { toJob } from '../../lib/job';
 import { lacksCategory } from './CategoryPrompt';
@@ -34,6 +34,10 @@ interface Props {
 const input = 'pb-input pb-input-sm';
 /** below the wide table layout these boxes are narrow: less padding at the sides leaves room for the figures */
 const narrow = 'max-xl:!px-2';
+/** the small round buttons beside a heading or a row: move it up, down (the end of the list greys them out) */
+const nudge = 'p-2 rounded-full text-ink-muted hover:text-[#673AB7] hover:bg-[#F1F0F5] disabled:opacity-30 disabled:pointer-events-none';
+/** the moved heading or row stays in sight: the button pressed is brought into view once the list has moved */
+const keepInView = (button: HTMLElement) => requestAnimationFrame(() => button.scrollIntoView({ block: 'nearest' }));
 let tempId = -1;
 
 /** A draft brought back after a refresh carries temporary ids made before it: new ones must start below them. */
@@ -158,6 +162,28 @@ export function CostsStage({ draft, patch, rules, h, lessons, nameHints }: Props
     const discount = Math.max(0, change.discount ?? g.discount ?? 0);
     setGroup(g.id, { discountType, discount: discountType === 'percent' ? Math.min(100, discount) : discount });
   };
+  /** a heading moves one place up (-1) or down (+1), with every row under it; the quote lists the headings in this order */
+  const moveGroup = (id: number, by: -1 | 1) => {
+    const at = groups.findIndex((g) => g.id === id);
+    const to = at + by;
+    if (at < 0 || to < 0 || to >= groups.length) return;
+    const next = [...groups];
+    [next[at], next[to]] = [next[to], next[at]];
+    patch({ costGroups: next });
+  };
+  /** a row moves one place up or down among the rows of its own heading */
+  const moveItem = (id: number, by: -1 | 1) => {
+    const all = draft.costItems;
+    const at = all.findIndex((i) => i.id === id);
+    if (at < 0) return;
+    const sameHeading = (i: CostItem) => !i.isExtra && i.groupId === all[at].groupId;
+    let to = at + by;
+    while (to >= 0 && to < all.length && !sameHeading(all[to])) to += by;
+    if (to < 0 || to >= all.length) return;
+    const next = [...all];
+    [next[at], next[to]] = [next[to], next[at]];
+    patch({ costItems: next });
+  };
   const removeGroup = (g: CostGroup) => {
     const inside = items.filter((i) => i.groupId === g.id);
     if (inside.some((i) => i.name.trim() || i.quantity * i.price > 0) && !window.confirm(`ลบหัวข้อ "${g.name || 'ไม่มีชื่อ'}" พร้อมรายการข้างใน ${inside.length} รายการ ใช่หรือไม่?`)) return;
@@ -220,7 +246,7 @@ export function CostsStage({ draft, patch, rules, h, lessons, nameHints }: Props
 
         <div className="space-y-4">
           {groups.length === 0 && <p className="text-sm text-ink-muted py-6 text-center">ยังไม่มีหัวข้อ กด "เพิ่มหัวข้อ" เพื่อเริ่ม</p>}
-          {groups.map((g) => {
+          {groups.map((g, gi) => {
             const inside = items.filter((i) => i.groupId === g.id);
             const sums = h.headings.find((x) => x.id === g.id);
             const discounted = !!sums && sums.off > 0;
@@ -228,7 +254,7 @@ export function CostsStage({ draft, patch, rules, h, lessons, nameHints }: Props
             return (
               <section key={g.id} aria-label={g.name || 'หัวข้อ'} className="rounded-2xl border border-line p-3 md:p-4">
                 {/* on a phone the name and the delete button share the first line, the discount and the margin the second */}
-                <div className="grid grid-cols-[1fr_5rem] md:grid-cols-[1fr_auto_5.5rem_auto] gap-2 md:gap-3 items-end mb-3">
+                <div className="grid grid-cols-[1fr_6rem] md:grid-cols-[1fr_auto_5.5rem_auto] gap-2 md:gap-3 items-end mb-3">
                   <div className="min-w-0 order-1 md:order-none">
                     <label className="pb-label">ชื่อหัวข้อ</label>
                     <input className={`${input} font-medium`} aria-label="ชื่อหัวข้อ" value={g.name} placeholder="เช่น ซุ้มดอกไม้" onChange={(e) => setGroup(g.id, { name: e.target.value })} />
@@ -248,19 +274,41 @@ export function CostsStage({ draft, patch, rules, h, lessons, nameHints }: Props
                     <label className="pb-label">Margin (%)</label>
                     <CommitNumber min="0" max="95" step="0.1" aria-label="Margin ของหัวข้อ" disabled={agreed !== null} value={Number(markupToMargin(agreed === null ? g.markup : sums?.markup ?? 0).toFixed(1))} onCommit={(m) => setGroup(g.id, { markup: marginToMarkup(Math.min(95, Math.max(0, m))) })} />
                   </div>
-                  <button type="button" onClick={() => removeGroup(g)} aria-label="ลบหัวข้อ" title="ลบหัวข้อ" className="order-2 md:order-none justify-self-end md:justify-self-auto p-2 mb-0.5 rounded-full text-ink-muted hover:text-rose-600 hover:bg-rose-50">
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  <div className="order-2 md:order-none justify-self-end md:justify-self-auto flex items-center mb-0.5">
+                    <button type="button" onClick={(e) => { moveGroup(g.id, -1); keepInView(e.currentTarget); }} disabled={gi === 0} aria-label="ย้ายหัวข้อขึ้น" title="ย้ายหัวข้อขึ้น" className={nudge}>
+                      <ArrowUp className="w-4 h-4" />
+                    </button>
+                    <button type="button" onClick={(e) => { moveGroup(g.id, 1); keepInView(e.currentTarget); }} disabled={gi === groups.length - 1} aria-label="ย้ายหัวข้อลง" title="ย้ายหัวข้อลง" className={nudge}>
+                      <ArrowDown className="w-4 h-4" />
+                    </button>
+                    <button type="button" onClick={() => removeGroup(g)} aria-label="ลบหัวข้อ" title="ลบหัวข้อ" className="p-2 rounded-full text-ink-muted hover:text-rose-600 hover:bg-rose-50">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="hidden xl:grid grid-cols-[1.4fr_1.2fr_0.55fr_0.7fr_0.85fr_0.9fr_auto] gap-3 px-1 pb-2 text-xs font-medium text-ink-muted">
-                  <span>รายการ</span><span>หมวด</span><span>จำนวน</span><span>หน่วย</span><span>ราคา/หน่วย</span><span className="text-right">รวม</span><span className="w-8" />
+                  <span>รายการ</span><span>หมวด</span><span>จำนวน</span><span>หน่วย</span><span>ราคา/หน่วย</span><span className="text-right">รวม</span><span className="w-24" />
                 </div>
                 <div className="space-y-3 xl:space-y-2">
                   {inside.length === 0 && <p className="text-sm text-ink-muted py-3 text-center">ยังไม่มีรายการในหัวข้อนี้</p>}
-                  {inside.map((i) => (
+                  {inside.map((i, ii) => {
+                    const moves = (
+                      <>
+                        <button type="button" onClick={(e) => { moveItem(i.id, -1); keepInView(e.currentTarget); }} disabled={ii === 0} aria-label="ย้ายรายการขึ้น" title="ย้ายรายการขึ้น" className={nudge}>
+                          <ArrowUp className="w-4 h-4" />
+                        </button>
+                        <button type="button" onClick={(e) => { moveItem(i.id, 1); keepInView(e.currentTarget); }} disabled={ii === inside.length - 1} aria-label="ย้ายรายการลง" title="ย้ายรายการลง" className={nudge}>
+                          <ArrowDown className="w-4 h-4" />
+                        </button>
+                      </>
+                    );
+                    return (
                     <div key={i.id} className="grid grid-cols-2 sm:grid-cols-[1.5fr_0.6fr_0.8fr_0.9fr_1fr] xl:grid-cols-[1.4fr_1.2fr_0.55fr_0.7fr_0.85fr_0.9fr_auto] gap-2 xl:gap-3 items-center rounded-2xl xl:rounded-none bg-[#F7F6FA] xl:bg-transparent p-3 xl:p-0">
-                      <input className={`${input} col-span-2 sm:col-span-5 xl:col-span-1`} aria-label="ชื่อรายการ" value={i.name} placeholder={nameHints?.[i.id] ?? 'เช่น ดอกกุหลาบขาว'} onChange={(e) => setItem(i.id, { name: e.target.value })} />
+                      <div className="col-span-2 sm:col-span-5 xl:col-span-1 flex items-center gap-1 min-w-0">
+                        <input className={`${input} min-w-0 flex-1`} aria-label="ชื่อรายการ" value={i.name} placeholder={nameHints?.[i.id] ?? 'เช่น ดอกกุหลาบขาว'} onChange={(e) => setItem(i.id, { name: e.target.value })} />
+                        <div className="xl:hidden flex items-center shrink-0">{moves}</div>
+                      </div>
                       {/* on a phone the category sits under the three number boxes, beside the total */}
                       <div className="order-1 sm:order-none">
                         <span className="xl:hidden block text-xs text-ink-muted mb-1">หมวด</span>
@@ -287,12 +335,16 @@ export function CostsStage({ draft, patch, rules, h, lessons, nameHints }: Props
                       {/* on small screens the total and the delete button share a cell */}
                       <div className="order-2 sm:order-none flex items-end justify-between gap-2 xl:contents">
                         <div><span className="xl:hidden block text-xs text-ink-muted mb-1">รวม</span><p className="text-sm font-semibold text-ink xl:text-right py-2 xl:py-0">฿{fmt(i.quantity * i.price)}</p></div>
-                        <button type="button" onClick={() => removeItem(i.id)} aria-label="ลบรายการ" className="justify-self-end p-2 rounded-full text-ink-muted hover:text-rose-600 hover:bg-rose-50">
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <div className="justify-self-end flex items-center xl:w-24 xl:justify-end">
+                          <div className="hidden xl:flex items-center">{moves}</div>
+                          <button type="button" onClick={() => removeItem(i.id)} aria-label="ลบรายการ" className="p-2 rounded-full text-ink-muted hover:text-rose-600 hover:bg-rose-50">
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm">
                   <button type="button" onClick={() => addItem(g.id)} className="inline-flex items-center gap-1 font-medium text-[#673AB7] hover:text-[#35235e]">
