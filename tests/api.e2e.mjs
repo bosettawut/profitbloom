@@ -168,8 +168,11 @@ ok('สร้างใบเสนอราคา → โปรเจ็กต�
 r = await A.call('GET', '/projects');
 ok('รายการโปรเจ็กต์บอกใบที่ผูกไว้ด้วย', r.data.find((x) => x.id === p1.id)?.quote?.code === q1.code);
 r = await A.call('PUT', `/quotes/${q1.id}`, { status: 'sent' });
+ok('ไม่มีสถานะ "ส่งแล้ว" แล้ว: ส่งมา → ใบยังเป็นร่าง', r.status === 200 && r.data.status === 'draft' && r.data.statusText === 'ร่าง', JSON.stringify([r.status, r.data.status]));
 r = await A.call('GET', `/projects/${p1.id}`);
-ok('ส่งใบเสนอราคา → โปรเจ็กต์ "รอการอนุมัติ"', r.data.status === 'pending', r.data.status);
+ok('โปรเจ็กต์ยังเป็น "สร้างใบเสนอราคาแล้ว"', r.data.status === 'quote_created', r.data.status);
+r = await A.call('PUT', `/projects/${p1.id}`, { status: 'pending' });
+ok('ไม่มีสถานะ "รอการอนุมัติ" แล้ว: ส่งมา → โปรเจ็กต์ไม่เปลี่ยน ใบยังเป็นร่าง', r.status === 200 && r.data.status === 'quote_created' && (await A.call('GET', `/quotes/${q1.id}`)).data.status === 'draft', JSON.stringify([r.status, r.data.status]));
 r = await A.call('PUT', `/quotes/${q1.id}`, { status: 'approved' });
 r = await A.call('GET', `/projects/${p1.id}`);
 ok('อนุมัติใบเสนอราคา → โปรเจ็กต์ "อนุมัติแล้ว"', r.data.status === 'approved', r.data.status);
@@ -204,7 +207,7 @@ ok('ร้าน B แก้ใบเสนอราคาของ A ไม่�
   for (const q of [bq, bq2]) await B.call('DELETE', `/quotes/${q.id}`);
 }
 
-r = await A.call('POST', '/quotes', { clientName: 'หมดอายุ', validUntil: past, status: 'sent' });
+r = await A.call('POST', '/quotes', { clientName: 'หมดอายุ', validUntil: past });
 ok('ใบเสนอราคาเลยวันหมดอายุ แสดงเป็น "หมดอายุ"', r.data.status === 'expired', r.data.status);
 const qExp = r.data;
 r = await A.call('PUT', `/quotes/${qExp.id}`, { status: 'approved' });
@@ -267,18 +270,18 @@ ok('ใบที่หมดอายุยังอนุมัติได้'
   r = await A.call('PUT', `/projects/${lp.id}`, { notes: 'โน้ตงาน' });
   ok('บันทึกโปรเจ็กต์โดยไม่แตะต้นทุนหรือราคา → ใบเสนอราคาไม่ถูกแตะ', r.status === 200 && r.data.quoteUpdated === false, r.data.quoteUpdated);
 
-  // the customer already has the quote: the shop is asked before a save changes it
-  await A.call('PUT', `/quotes/${fq.id}`, { status: 'sent' });
+  // the customer has agreed to the quote: the shop is asked before a save changes it
+  await A.call('PUT', `/quotes/${fq.id}`, { status: 'approved' });
   r = await A.call('PUT', `/projects/${lp.id}`, { profitMargin: 50 });
-  ok('ใบส่งแล้ว: แก้ราคาโปรเจ็กต์โดยยังไม่ยืนยัน ถูกปฏิเสธ (409) พร้อมบอกใบ สถานะ ราคาเดิมและราคาใหม่',
-    r.status === 409 && r.data.code === 'quote_change' && r.data.quote.id === fq.id && r.data.quote.code === fq.code && r.data.quote.status === 'sent' && r.data.quote.price === 2000 && r.data.quote.newPrice === 1500 && r.data.error.includes(fq.code),
+  ok('ใบอนุมัติแล้ว: แก้ราคาโปรเจ็กต์โดยยังไม่ยืนยัน ถูกปฏิเสธ (409) พร้อมบอกใบ สถานะ ราคาเดิมและราคาใหม่',
+    r.status === 409 && r.data.code === 'quote_change' && r.data.quote.id === fq.id && r.data.quote.code === fq.code && r.data.quote.status === 'approved' && r.data.quote.price === 2000 && r.data.quote.newPrice === 1500 && r.data.error.includes(fq.code),
     JSON.stringify(r.data));
   r = await A.call('GET', `/projects/${lp.id}`);
   let now = (await A.call('GET', `/quotes/${fq.id}`)).data;
-  ok('ถูกปฏิเสธแล้วไม่มีอะไรถูกบันทึก: ทั้งโปรเจ็กต์และใบเสนอราคาคงเดิม', Math.round(r.data.profitMargin) === 100 && now.lockedPrice === 2000 && now.items[0].unitPrice === 2000 && now.status === 'sent', JSON.stringify([r.data.profitMargin, now.lockedPrice, now.status]));
+  ok('ถูกปฏิเสธแล้วไม่มีอะไรถูกบันทึก: ทั้งโปรเจ็กต์และใบเสนอราคาคงเดิม', Math.round(r.data.profitMargin) === 100 && now.lockedPrice === 2000 && now.items[0].unitPrice === 2000 && now.status === 'approved', JSON.stringify([r.data.profitMargin, now.lockedPrice, now.status]));
   r = await A.call('PUT', `/projects/${lp.id}`, { profitMargin: 50, confirmQuoteChange: true });
   now = (await A.call('GET', `/quotes/${fq.id}`)).data;
-  ok('ยืนยันแล้ว → บันทึกได้ ใบที่ส่งแล้วเปลี่ยนตามโปรเจ็กต์ (1,500) สถานะคงเดิม', r.status === 200 && r.data.quoteUpdated === true && now.lockedPrice === 1500 && now.items[0].unitPrice === 1500 && now.status === 'sent', JSON.stringify([r.status, r.data.quoteUpdated, now.lockedPrice, now.status]));
+  ok('ยืนยันแล้ว → บันทึกได้ ใบที่อนุมัติแล้วเปลี่ยนตามโปรเจ็กต์ (1,500) สถานะคงเดิม', r.status === 200 && r.data.quoteUpdated === true && now.lockedPrice === 1500 && now.items[0].unitPrice === 1500 && now.status === 'approved', JSON.stringify([r.status, r.data.quoteUpdated, now.lockedPrice, now.status]));
 
   await A.call('PUT', `/quotes/${fq.id}`, { status: 'approved' });
   let job = (await A.call('GET', `/projects/${lp.id}`)).data;
@@ -317,7 +320,7 @@ ok('ใบที่หมดอายุยังอนุมัติได้'
     JSON.stringify([r.status, r.data.quoteUpdated, r.data.status, now.status, r.data.quote]));
   r = await A.call('PUT', `/projects/${lp.id}`, { status: 'pending' });
   now = (await A.call('GET', `/quotes/${fq.id}`)).data;
-  ok('ส่งใหม่: ตั้งโปรเจ็กต์เป็น "รอการอนุมัติ" → ใบเป็น "ส่งแล้ว"', r.status === 200 && now.status === 'sent', JSON.stringify([r.status, now.status]));
+  ok('ตั้งโปรเจ็กต์เป็น "รอการอนุมัติ" (ไม่มีแล้ว) → ไม่เปลี่ยน ใบยังเป็นร่าง', r.status === 200 && r.data.status === 'quote_created' && now.status === 'draft', JSON.stringify([r.status, r.data.status, now.status]));
 
   r = await A.call('POST', '/projects', { title: 'งานยังไม่มีต้นทุน', projectType: 'อื่นๆ' });
   const empty = r.data;
@@ -344,13 +347,13 @@ ok('ใบที่หมดอายุยังอนุมัติได้'
     const st = (s) => A.call('PUT', `/projects/${sj.id}`, { status: s });
     const q = async () => (await A.call('GET', `/quotes/${sq.id}`)).data;
     const pj = async () => (await A.call('GET', `/projects/${sj.id}`)).data;
-    for (const s of ['quote_created', 'pending', 'rejected']) {
+    for (const s of ['quote_created', 'rejected']) {
       r = await st(s);
       ok(`โปรเจ็กต์ที่ยังไม่มีใบเสนอราคา: เป็น "${s}" ไม่ได้`, r.status === 400 && r.data.error.includes('ยังไม่มีใบเสนอราคา'), JSON.stringify(r.data));
     }
     r = await st('completed');
     ok('ยังไม่มีใบเสร็จ: ปิดงานเป็น "เสร็จสิ้น" ไม่ได้ (บอกให้ออกใบเสร็จที่ใบเสนอราคา)', r.status === 400 && r.data.error.includes('ใบเสร็จ'), JSON.stringify(r.data));
-    r = await A.call('POST', '/projects', { title: 'สร้างพร้อมสถานะใบ', projectType: 'อื่นๆ', status: 'pending' });
+    r = await A.call('POST', '/projects', { title: 'สร้างพร้อมสถานะใบ', projectType: 'อื่นๆ', status: 'quote_created' });
     ok('สร้างโปรเจ็กต์ใหม่ในสถานะของใบเสนอราคาไม่ได้', r.status === 400, r.status);
     r = await A.call('POST', '/projects', { title: 'สร้างพร้อมเสร็จสิ้น', projectType: 'อื่นๆ', status: 'completed' });
     ok('สร้างโปรเจ็กต์ใหม่เป็น "เสร็จสิ้น" ไม่ได้ (ต้องออกใบเสร็จ)', r.status === 400 && r.data.error.includes('ใบเสร็จ'), r.status);
@@ -358,10 +361,10 @@ ok('ใบที่หมดอายุยังอนุมัติได้'
     ok('สร้างใบเสนอราคาของงาน → โปรเจ็กต์ "สร้างใบเสนอราคาแล้ว"', (await pj()).status === 'quote_created');
     r = await st('draft');
     ok('มีใบเสนอราคาแล้ว: เปลี่ยนโปรเจ็กต์กลับเป็น "ร่าง" ไม่ได้', r.status === 400 && r.data.error.includes('มีใบเสนอราคาแล้ว'), JSON.stringify(r.data));
-    const pairs = [['pending', 'sent'], ['approved', 'approved'], ['rejected', 'rejected'], ['quote_created', 'draft'], ['cancelled', 'cancelled']];
+    const pairs = [['approved', 'approved'], ['rejected', 'rejected'], ['quote_created', 'draft'], ['cancelled', 'cancelled']];
     const fromJob = [];
     for (const [ps, qs] of pairs) { r = await st(ps); fromJob.push(`${ps}→${(await q()).status}${r.status === 200 ? '' : '!'}`); }
-    ok('เปลี่ยนที่โปรเจ็กต์ → ใบเสนอราคาเปลี่ยนตาม (รออนุมัติ↔ส่งแล้ว · อนุมัติ · ปฏิเสธ · สร้างใบ↔ร่าง · ยกเลิก)', fromJob.join() === pairs.map(([ps, qs]) => `${ps}→${qs}`).join(), fromJob.join());
+    ok('เปลี่ยนที่โปรเจ็กต์ → ใบเสนอราคาเปลี่ยนตาม (อนุมัติ · ปฏิเสธ · สร้างใบ↔ร่าง · ยกเลิก)', fromJob.join() === pairs.map(([ps, qs]) => `${ps}→${qs}`).join(), fromJob.join());
     const fromQuote = [];
     for (const [ps, qs] of [...pairs].reverse()) { r = await A.call('PUT', `/quotes/${sq.id}`, { status: qs }); fromQuote.push(`${qs}→${(await pj()).status}${r.status === 200 ? '' : '!'}`); }
     ok('เปลี่ยนที่ใบเสนอราคา → โปรเจ็กต์เปลี่ยนตาม (รวม ยกเลิก ↔ ยกเลิก)', fromQuote.join() === [...pairs].reverse().map(([ps, qs]) => `${qs}→${ps}`).join(), fromQuote.join());
@@ -376,7 +379,7 @@ ok('ใบที่หมดอายุยังอนุมัติได้'
     r = await pj();
     ok('ลบใบเสนอราคาของงาน → โปรเจ็กต์กลับเป็น "ร่าง" และไม่มีใบให้เปิด', r.status === 'draft' && r.quote === null, JSON.stringify([r.status, r.quote]));
     const sq2 = (await make({ projectId: sj.id })).data;
-    await A.call('PUT', `/quotes/${sq2.id}`, { status: 'sent' });
+    await A.call('PUT', `/quotes/${sq2.id}`, { status: 'approved' });
     await st('cancelled');
     r = await pj();
     ok('ยกเลิกโปรเจ็กต์ → ใบเสนอราคายกเลิกด้วย', r.status === 'cancelled' && (await A.call('GET', `/quotes/${sq2.id}`)).data.status === 'cancelled', r.status);
@@ -415,11 +418,11 @@ ok('ใบที่หมดอายุยังอนุมัติได้'
   await leaveBehind('draft');
   r = await A.call('POST', `/quotes/${oq.id}/sync`);
   ok('ใบเก่าที่ยังเป็นร่าง: สั่งอัปเดตตามโปรเจ็กต์ได้เลย', r.status === 200 && r.data.job.inStep === true && r.data.items[0].unitPrice === 1500, JSON.stringify([r.status, r.data.items]));
-  await leaveBehind('sent');
+  await leaveBehind('approved');
   r = await A.call('PUT', `/projects/${oldJob.id}`, { profitMargin: 100 });
   const confirmed = await A.call('PUT', `/projects/${oldJob.id}`, { profitMargin: 100, confirmQuoteChange: true });
   now = (await A.call('GET', `/quotes/${oq.id}`)).data;
-  ok('ใบเก่าที่ส่งแล้ว: แก้ราคางานจริง → ถามยืนยันเหมือนใบอื่น (ราคาในใบ 1,400 → 2,000) ยืนยันแล้วใบเปลี่ยนตาม', r.status === 409 && r.data.quote.price === 1400 && r.data.quote.newPrice === 2000 && confirmed.status === 200 && confirmed.data.quoteUpdated === true && now.items[0].unitPrice === 2000 && now.job.inStep === true, JSON.stringify([r.status, r.data.quote, confirmed.status, now.items]));
+  ok('ใบเก่าที่อนุมัติแล้ว: แก้ราคางานจริง → ถามยืนยันเหมือนใบอื่น (ราคาในใบ 1,400 → 2,000) ยืนยันแล้วใบเปลี่ยนตาม', r.status === 409 && r.data.quote.price === 1400 && r.data.quote.newPrice === 2000 && confirmed.status === 200 && confirmed.data.quoteUpdated === true && now.items[0].unitPrice === 2000 && now.job.inStep === true, JSON.stringify([r.status, r.data.quote, confirmed.status, now.items]));
   r = await B.call('POST', `/quotes/${oq.id}/sync`, { confirmQuoteChange: true });
   ok('ร้าน B สั่งอัปเดตใบเสนอราคาของ A ไม่ได้', r.status === 404, r.status);
   await A.call('DELETE', `/projects/${oldJob.id}`);
@@ -446,7 +449,7 @@ ok('ใบที่หมดอายุยังอนุมัติได้'
   r = await A.call('PUT', `/quotes/${lq.id}`, { vatMode: 'inclusive' });
   ok('เปลี่ยนเป็นถอด VAT: ลูกค้าจ่าย 1,500 ราคาโปรเจ็กต์คงเดิม', r.status === 200 && r.data.totalAmount === 1500 && (await agreed()) === 1500, r.data.totalAmount);
   await A.call('PUT', `/projects/${settled.id}`, { profitMargin: 100 });
-  r = await A.call('PUT', `/quotes/${lq.id}`, { notes: 'x', status: 'sent' });
+  r = await A.call('PUT', `/quotes/${lq.id}`, { notes: 'x' });
   ok('ส่ง Margin มาที่โปรเจ็กต์ → ราคาขายยังมาจากใบ (1,500) ใบไม่ถูกล็อก', r.status === 200 && r.data.lockedPrice === null && (await agreed()) === 1500, JSON.stringify([r.data.lockedPrice]));
   // rounding: each line chooses to round up; discount and VAT keep the satang
   const cents = [{ description: 'a', quantity: 3, unitPrice: 33.33 }];
@@ -542,7 +545,7 @@ ok('Reports ของ B ไม่รวมข้อมูล A', r.data.totals.p
 r = await A.call('DELETE', `/projects/${p1.id}`);
 r = await A.call('GET', `/quotes/${q1.id}`);
 ok('ลบโปรเจ็กต์ → ใบเสนอราคาที่ผูกไว้ยังอยู่ (ไม่ผูกโปรเจ็กต์แล้ว)', r.status === 200 && r.data.projectId === null);
-r = await A.call('PUT', `/quotes/${q1.id}`, { status: 'sent' });
+r = await A.call('PUT', `/quotes/${q1.id}`, { status: 'rejected' });
 ok('แก้ใบเสนอราคาหลังโปรเจ็กต์ถูกลบ ไม่ error', r.status === 200, r.status);
 r = await A.call('DELETE', `/quotes/${q1.id}`);
 ok('ลบใบเสนอราคา', r.status === 200);
@@ -681,9 +684,9 @@ ok('เปิดใช้งานแล้ว ร้าน A login ได้ + 
   r = await A.call('POST', '/quotes', { clientName: 'คุณว่าง', status: 'approved', items: [] });
   ok('ใบเสนอราคาที่ยังไม่มียอดเงิน → สร้างโปรเจ็กต์ไม่ได้', (await A.call('POST', `/quotes/${r.data.id}/project`)).status === 400);
   await A.call('DELETE', `/quotes/${r.data.id}`);
-  r = await A.call('POST', '/quotes', { clientName: 'คุณรอ', status: 'sent', items: [{ description: 'x', quantity: 1, unitPrice: 1000 }] });
+  r = await A.call('POST', '/quotes', { clientName: 'คุณรอ', items: [{ description: 'x', quantity: 1, unitPrice: 1000 }] });
   const waiting = (await A.call('POST', `/quotes/${r.data.id}/project`)).data;
-  ok('ใบเสนอราคาที่ยังแค่ "ส่งแล้ว" → โปรเจ็กต์ได้สถานะรออนุมัติ และตั้งชื่องานให้เมื่อใบไม่มีชื่องาน', waiting.status === 'pending' && waiting.title === 'งานของ คุณรอ', JSON.stringify([waiting.status, waiting.title]));
+  ok('ใบเสนอราคาที่ยังเป็นร่าง → โปรเจ็กต์ได้สถานะ "สร้างใบเสนอราคาแล้ว" และตั้งชื่องานให้เมื่อใบไม่มีชื่องาน', waiting.status === 'quote_created' && waiting.title === 'งานของ คุณรอ', JSON.stringify([waiting.status, waiting.title]));
   await A.call('DELETE', `/quotes/${r.data.id}`);
   await A.call('DELETE', `/projects/${waiting.id}`);
   await A.call('DELETE', `/quotes/${q.id}`);
@@ -1059,7 +1062,7 @@ ok('limit ติดลบ ไม่ error', r.status === 200, r.status);
   const plain = (await A.call('POST', '/quotes', { clientName: 'ลูกค้าธรรมดา', items: [{ description: 'x', quantity: 1, unitPrice: 100 }] })).data;
   ok('ใบที่ไม่ได้ส่งช่องใหม่มา → ทุกช่องว่าง เครดิต 0 ไม่มีวันครบกำหนด', plain.clientAddress === '' && plain.clientTaxId === '' && plain.clientBranch === '' && plain.referenceNo === '' && plain.internalNote === '' && plain.creditDays === 0 && plain.dueDate === '' && plain.items[0].unit === '', JSON.stringify(plain).slice(0, 300));
 
-  r = await A.call('PUT', `/quotes/${q.id}`, { status: 'sent' });
+  r = await A.call('PUT', `/quotes/${q.id}`, { status: 'rejected' });
   ok('แก้แค่สถานะ → ช่องใหม่และหน่วยของรายการไม่หาย', r.status === 200 && r.data.clientAddress === q.clientAddress && r.data.clientTaxId === '0105551234567' && r.data.referenceNo === 'PO-2026-015' && r.data.creditDays === 30 && r.data.internalNote === 'ลูกค้าขอส่วนลดเพิ่ม' && r.data.items[0].unit === 'ดอก', JSON.stringify(r.data).slice(0, 300));
   const cust = (await A.call('GET', '/customers')).data.find((c) => c.name === 'บริษัท มาลีอีเวนต์ จำกัด');
   ok('รายชื่อลูกค้าบอกที่อยู่ เลขผู้เสียภาษี และสาขา จากใบเสนอราคาล่าสุดของลูกค้ารายนั้น', !!cust && cust.quoteAddress === '99/1 ถ.สุขุมวิท กรุงเทพฯ 10110' && cust.quoteTaxId === '0105551234567' && cust.quoteBranch === 'สำนักงานใหญ่', JSON.stringify(cust));
@@ -1093,7 +1096,7 @@ ok('limit ติดลบ ไม่ error', r.status === 200, r.status);
   const plain = (await A.call('POST', '/quotes', { clientName: 'ลูกค้าไม่มีผู้ติดต่อ', items: [{ description: 'x', quantity: 1, unitPrice: 100 }] })).data;
   ok('ใบที่ไม่ได้ส่งผู้ติดต่อมา → ว่าง', plain.contactName === '' && plain.contactPhone === '', JSON.stringify([plain.contactName, plain.contactPhone]));
 
-  r = await A.call('PUT', `/quotes/${q.id}`, { status: 'sent' });
+  r = await A.call('PUT', `/quotes/${q.id}`, { status: 'rejected' });
   ok('แก้แค่สถานะ → ผู้ติดต่อไม่หาย', r.status === 200 && r.data.contactName === 'คุณสมหญิง ฝ่ายจัดซื้อ' && r.data.contactPhone === '089-765-4321', JSON.stringify([r.data.contactName, r.data.contactPhone]));
   r = await A.call('PUT', `/quotes/${q.id}`, { contactName: 'คุณวิภา', contactPhone: '02-555-0100 ต่อ 12' });
   ok('แก้ผู้ติดต่อได้ (เบอร์มีเบอร์ต่อได้)', r.status === 200 && r.data.contactName === 'คุณวิภา' && r.data.contactPhone === '02-555-0100 ต่อ 12', JSON.stringify([r.data.contactName, r.data.contactPhone]));
@@ -1190,21 +1193,21 @@ ok('limit ติดลบ ไม่ error', r.status === 200, r.status);
   ok('ลบชื่องานในใบ → โปรเจ็กต์ยังมีชื่อ (ชื่อโปรเจ็กต์ต้องมีเสมอ)', r.status === 200 && (await A.call('GET', `/projects/${job.id}`)).data.title === 'ชื่อจากใบ');
   await A.call('PUT', `/quotes/${tq.id}`, { projectTitle: 'ชื่อจากใบ' });
 
-  // the customer has the quote: a change from the job is asked about first, showing what would change
-  await A.call('PUT', `/quotes/${tq.id}`, { status: 'sent' });
+  // the customer has agreed to the quote: a change from the job is asked about first, showing what would change
+  await A.call('PUT', `/quotes/${tq.id}`, { status: 'approved' });
   r = await A.call('PUT', `/projects/${job.id}`, { title: 'ชื่อหลังส่ง', eventDate: '2031-08-01' });
-  ok('ใบส่งแล้ว: แก้ชื่องานและวันจัดงานที่โปรเจ็กต์ → ถามก่อน (409) บอกว่าอะไรเปลี่ยนจากอะไรเป็นอะไร ไม่มีรายการเปลี่ยน',
+  ok('ใบอนุมัติแล้ว: แก้ชื่องานและวันจัดงานที่โปรเจ็กต์ → ถามก่อน (409) บอกว่าอะไรเปลี่ยนจากอะไรเป็นอะไร ไม่มีรายการเปลี่ยน',
     r.status === 409 && r.data.code === 'quote_change' && r.data.quote.lines === false && r.data.quote.details.length === 2 && r.data.quote.details[0].label === 'ชื่อโปรเจ็กต์' && r.data.quote.details[0].from === 'ชื่อจากใบ' && r.data.quote.details[0].to === 'ชื่อหลังส่ง' && r.data.quote.details[1].label === 'วันที่จัดงาน' && r.data.quote.details[1].to.includes('2574'),
     JSON.stringify(r.data));
   p = (await A.call('GET', `/projects/${job.id}`)).data;
   ok('ถูกถามแล้วยังไม่ยืนยัน → ไม่มีอะไรถูกบันทึก', p.title === 'ชื่อจากใบ' && p.eventDate === '2031-07-01', JSON.stringify([p.title, p.eventDate]));
   r = await A.call('PUT', `/projects/${job.id}`, { title: 'ชื่อหลังส่ง', eventDate: '2031-08-01', confirmQuoteChange: true });
   now = (await A.call('GET', `/quotes/${tq.id}`)).data;
-  ok('ยืนยันแล้ว → ใบเปลี่ยนตาม สถานะยังเป็นส่งแล้ว', r.status === 200 && now.projectTitle === 'ชื่อหลังส่ง' && now.eventDate === '2031-08-01' && now.status === 'sent', JSON.stringify([r.status, now.projectTitle, now.eventDate, now.status]));
+  ok('ยืนยันแล้ว → ใบเปลี่ยนตาม สถานะยังเป็นอนุมัติแล้ว', r.status === 200 && now.projectTitle === 'ชื่อหลังส่ง' && now.eventDate === '2031-08-01' && now.status === 'approved', JSON.stringify([r.status, now.projectTitle, now.eventDate, now.status]));
   r = await A.call('PUT', `/projects/${job.id}`, { notes: 'แค่โน้ต' });
-  ok('ใบส่งแล้ว: บันทึกสิ่งที่ไม่อยู่ในใบ → ไม่ถาม', r.status === 200 && r.data.quoteUpdated === false, r.status);
-  r = await A.call('PUT', `/quotes/${tq.id}`, { clientName: 'คุณแก้ในใบที่ส่งแล้ว' });
-  ok('แก้ที่ใบเองตอนส่งแล้ว → ไม่ถาม (แก้เอกสารนั้นตรง ๆ) โปรเจ็กต์เปลี่ยนตาม', r.status === 200 && (await A.call('GET', `/projects/${job.id}`)).data.client === 'คุณแก้ในใบที่ส่งแล้ว');
+  ok('ใบอนุมัติแล้ว: บันทึกสิ่งที่ไม่อยู่ในใบ → ไม่ถาม', r.status === 200 && r.data.quoteUpdated === false, r.status);
+  r = await A.call('PUT', `/quotes/${tq.id}`, { clientName: 'คุณแก้ในใบที่อนุมัติแล้ว' });
+  ok('แก้ที่ใบเองตอนอนุมัติแล้ว → ไม่ถาม (แก้เอกสารนั้นตรง ๆ) โปรเจ็กต์เปลี่ยนตาม', r.status === 200 && (await A.call('GET', `/projects/${job.id}`)).data.client === 'คุณแก้ในใบที่อนุมัติแล้ว');
 
   // turned down: a new name is not a new offer; new prices are
   await A.call('PUT', `/quotes/${tq.id}`, { status: 'rejected' });
@@ -1323,9 +1326,9 @@ ok('limit ติดลบ ไม่ error', r.status === 200, r.status);
   ok('แก้โน้ตที่โปรเจ็กต์ → ใบเสนอราคาเปลี่ยนตาม', r.status === 200 && (await A.call('GET', `/quotes/${q.id}`)).data.internalNote === 'แก้ที่โปรเจ็กต์');
   r = await A.call('PUT', `/quotes/${q.id}`, { internalNote: 'แก้ที่ใบเสนอราคา' });
   ok('แก้โน้ตที่ใบเสนอราคา → โปรเจ็กต์เปลี่ยนตาม', r.status === 200 && (await A.call('GET', `/projects/${job.id}`)).data.internalNote === 'แก้ที่ใบเสนอราคา');
-  await A.call('PUT', `/quotes/${q.id}`, { status: 'sent' });
+  await A.call('PUT', `/quotes/${q.id}`, { status: 'approved' });
   r = await A.call('PUT', `/projects/${job.id}`, { internalNote: 'หลังส่งใบแล้ว' });
-  ok('ใบส่งแล้ว: แก้โน้ตที่โปรเจ็กต์ไม่ต้องยืนยัน (ไม่พิมพ์ในใบ) ใบเปลี่ยนตาม', r.status === 200 && (await A.call('GET', `/quotes/${q.id}`)).data.internalNote === 'หลังส่งใบแล้ว', JSON.stringify([r.status, r.data.error]));
+  ok('ใบอนุมัติแล้ว: แก้โน้ตที่โปรเจ็กต์ไม่ต้องยืนยัน (ไม่พิมพ์ในใบ) ใบเปลี่ยนตาม', r.status === 200 && (await A.call('GET', `/quotes/${q.id}`)).data.internalNote === 'หลังส่งใบแล้ว', JSON.stringify([r.status, r.data.error]));
 
   // with its receipt in force the quote cannot change, but the note for the shop still can
   await A.call('PUT', `/quotes/${q.id}`, { status: 'approved' });
@@ -1391,7 +1394,7 @@ ok('limit ติดลบ ไม่ error', r.status === 200, r.status);
   const own = r.data;
   const d0 = own.items[0].details;
   ok('ใบที่พิมพ์เอง: รายละเอียดอยู่บนบรรทัด ตัดช่องว่าง ทิ้งบรรทัดว่าง ยาวไม่เกิน 300 ตัว ไม่เกิน 50 บรรทัด ไม่มี rows', r.status === 201 && d0[0] === 'ทิวลิป 10 ดอก' && d0[1].length === 300 && d0.length === 49 && JSON.stringify(own.items[1].details) === '[]' && own.items[0].rows === undefined, JSON.stringify([d0.length, d0[0], d0[1]?.length]));
-  r = await A.call('PUT', `/quotes/${own.id}`, { status: 'sent' });
+  r = await A.call('PUT', `/quotes/${own.id}`, { status: 'rejected' });
   ok('แก้แค่สถานะ → รายละเอียดไม่หาย', r.data.items[0].details.length === 49);
 
   // a receipt shows none

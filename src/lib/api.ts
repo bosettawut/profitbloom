@@ -3,8 +3,8 @@ import type { Rounding, VatMode } from '../../shared/quote-math.js';
 
 export type { Rounding, VatMode };
 
-export type ProjectStatus = 'draft' | 'quote_created' | 'pending' | 'approved' | 'rejected' | 'completed' | 'cancelled';
-export type QuoteStatus = 'draft' | 'sent' | 'approved' | 'rejected' | 'cancelled' | 'expired';
+export type ProjectStatus = 'draft' | 'quote_created' | 'approved' | 'rejected' | 'completed' | 'cancelled';
+export type QuoteStatus = 'draft' | 'approved' | 'rejected' | 'cancelled' | 'expired';
 /** a receipt in force, or cancelled (it stays, with its number) */
 export type ReceiptStatus = 'issued' | 'cancelled';
 export type PaymentMethod = 'transfer' | 'cash' | 'cheque';

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ChevronDown, Plus, Trash2, Save, Eye, Download, Link2, Send, X, Lock, FolderOpen, FolderPlus, Receipt as ReceiptIcon } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Plus, Trash2, Save, Eye, Download, Link2, Printer, X, Lock, FolderOpen, FolderPlus, Receipt as ReceiptIcon } from 'lucide-react';
 import { api, baht, quoteChangeOf, Project, Quote, QuoteStatus, Rounding, User, VatMode, type PaymentMethod } from '../lib/api';
-import { downloadPdf } from '../lib/pdf';
+import { downloadPdf, printPages } from '../lib/pdf';
 import { flushSync } from 'react-dom';
 import { FitToWidth, QuoteDocument } from './QuoteDocument';
 import { CustomerPicker } from './CustomerPicker';
@@ -398,6 +398,7 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
   const docRef = useRef<HTMLDivElement>(null);
   const docData = { ...quoteData, code: quoteCode, createdDate, taxRate, discountRate, whtRate, vatMode, rounding, items: quoteItems };
   const [exporting, setExporting] = useState(false);
+  const [printing, setPrinting] = useState(false);
 
   /** Saves first so the PDF always carries a real quote number, then downloads it. */
   const exportPdf = async () => {
@@ -414,6 +415,22 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
       return null;
     } finally {
       setExporting(false);
+    }
+  };
+
+  /** Saves first like the PDF, then prints the same pages straight away: nothing is downloaded. */
+  const printQuote = async () => {
+    const saved = locked ? { code: quoteCode, clientName: quoteData.clientName } : await persist();
+    if (!saved) return;
+    setPrinting(true);
+    flushSync(() => setExporting(true));
+    try {
+      if (docRef.current) await printPages(docRef.current, `${saved.code}${saved.clientName ? '-' + saved.clientName : ''}`);
+    } catch {
+      showNotification('เตรียมพิมพ์ไม่สำเร็จ กรุณาลองใหม่');
+    } finally {
+      setExporting(false);
+      setPrinting(false);
     }
   };
 
@@ -501,17 +518,6 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
       setIssuing({ ...issuing, busy: false });
       showNotification((err as Error).message);
     }
-  };
-
-  /**
-   * The quote has gone to the customer (the shop sends it itself, by LINE or email, with the PDF it downloads): it is
-   * saved as sent, an approved or turned-down one keeping its status. Nothing is downloaded and no mail app opens.
-   */
-  const handleSend = async () => {
-    if (locked) return;
-    const saved = await persist(status === 'approved' || status === 'rejected' ? status : 'sent');
-    if (!saved) return;
-    showNotification(saved.status === 'sent' ? `บันทึก ${saved.code} เป็นส่งแล้ว` : `บันทึก ${saved.code} แล้ว`);
   };
 
   const handleBack = () => {
@@ -736,14 +742,13 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
               </button>
               <button onClick={exportPdf} disabled={saving || exporting} className={action}>
                 <Download className="w-6 h-6" />
-                {exporting ? 'กำลังสร้าง PDF...' : 'ดาวน์โหลด PDF'}
+                {exporting && !printing ? 'กำลังสร้าง PDF...' : 'ดาวน์โหลด PDF'}
               </button>
-              {!locked && (
-                <button onClick={handleSend} disabled={saving || exporting} className={`${action} !text-[#673AB7]`}>
-                  <Send className="w-6 h-6" />
-                  ส่งใบเสนอราคา
-                </button>
-              )}
+              {/* printed straight from here: the same pages as the PDF, with nothing downloaded */}
+              <button onClick={printQuote} disabled={saving || exporting} className={action}>
+                <Printer className="w-6 h-6" />
+                {printing ? 'กำลังเตรียมพิมพ์...' : 'พิมพ์'}
+              </button>
               {savedId && status === 'approved' && !locked && (
                 <button onClick={startReceipt} disabled={saving} className={`${action} !text-[#673AB7]`}>
                   <ReceiptIcon className="w-6 h-6" />
@@ -1367,11 +1372,11 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
             <div className="flex gap-2">
               <button onClick={exportPdf} disabled={saving || exporting} className="pb-btn-secondary !bg-white disabled:opacity-60">
                 <Download className="w-4 h-4" />
-                {exporting ? 'กำลังสร้าง PDF...' : 'ดาวน์โหลด PDF'}
+                {exporting && !printing ? 'กำลังสร้าง PDF...' : 'ดาวน์โหลด PDF'}
               </button>
-              <button onClick={handleSend} disabled={saving || exporting} className={`pb-btn-primary disabled:opacity-60 ${locked ? '!hidden' : ''}`}>
-                <Send className="w-4 h-4" />
-                <span className="hidden sm:inline">ส่งใบเสนอราคา</span>
+              <button onClick={printQuote} disabled={saving || exporting} className="pb-btn-primary disabled:opacity-60">
+                <Printer className="w-4 h-4" />
+                {printing ? 'กำลังเตรียมพิมพ์...' : 'พิมพ์'}
               </button>
             </div>
           </div>

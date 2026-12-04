@@ -14,7 +14,7 @@ const localDay = (utc: string) => {
   const d = new Date(utc.replace(' ', 'T') + 'Z');
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
-const STATUS_ORDER: QuoteStatus[] = ['draft', 'sent', 'approved', 'rejected', 'cancelled', 'expired'];
+const STATUS_ORDER: QuoteStatus[] = ['draft', 'approved', 'rejected', 'cancelled', 'expired'];
 
 interface AllQuotesProps {
   onNavigate?: (page: string) => void;
@@ -160,7 +160,7 @@ export function AllQuotes({ onNavigate, onOpenQuote, onOpenProjectCosts, user }:
 
       {/* Status filter chips */}
       <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 mb-4 -mx-1 px-1">
-        {[{ id: 'all', label: 'ทั้งหมด', count: quotes.length }, { id: 'draft', label: 'ร่าง', count: getStatsByStatus('draft') }, { id: 'sent', label: 'ส่งแล้ว', count: getStatsByStatus('sent') }, { id: 'approved', label: 'อนุมัติแล้ว', count: getStatsByStatus('approved') }, { id: 'rejected', label: 'ปฏิเสธ', count: getStatsByStatus('rejected') }, { id: 'cancelled', label: 'ยกเลิก', count: getStatsByStatus('cancelled') }, { id: 'expired', label: 'หมดอายุ', count: getStatsByStatus('expired') }].map(chip => (
+        {[{ id: 'all', label: 'ทั้งหมด', count: quotes.length }, { id: 'draft', label: 'ร่าง', count: getStatsByStatus('draft') }, { id: 'approved', label: 'อนุมัติแล้ว', count: getStatsByStatus('approved') }, { id: 'rejected', label: 'ปฏิเสธ', count: getStatsByStatus('rejected') }, { id: 'cancelled', label: 'ยกเลิก', count: getStatsByStatus('cancelled') }, { id: 'expired', label: 'หมดอายุ', count: getStatsByStatus('expired') }].map(chip => (
           <button
             key={chip.id}
             onClick={() => setStatusFilter(chip.id)}
@@ -221,7 +221,6 @@ export function AllQuotes({ onNavigate, onOpenQuote, onOpenProjectCosts, user }:
               >
                 <option value="all">สถานะทั้งหมด</option>
                 <option value="draft">ร่าง</option>
-                <option value="sent">ส่งแล้ว</option>
                 <option value="approved">อนุมัติแล้ว</option>
                 <option value="rejected">ปฏิเสธ</option>
                 <option value="cancelled">ยกเลิก</option>

@@ -171,7 +171,7 @@ export function Projects({ onProjectSelect, onNavigate, user }: ProjectsProps) {
 
       {/* Status filter chips */}
       <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 mb-4 -mx-1 px-1">
-        {[{ id: 'all', label: 'ทั้งหมด', count: projects.length }, { id: 'draft', label: 'ร่าง', count: getStatsByStatus('draft') }, { id: 'quote_created', label: 'มีใบเสนอราคา', count: getStatsByStatus('quote_created') }, { id: 'pending', label: 'รออนุมัติ', count: getStatsByStatus('pending') }, { id: 'approved', label: 'อนุมัติแล้ว', count: getStatsByStatus('approved') }, { id: 'rejected', label: 'ลูกค้าปฏิเสธ', count: getStatsByStatus('rejected') }, { id: 'completed', label: 'เสร็จสิ้น', count: getStatsByStatus('completed') }, { id: 'cancelled', label: 'ยกเลิก', count: getStatsByStatus('cancelled') }].map(chip => (
+        {[{ id: 'all', label: 'ทั้งหมด', count: projects.length }, { id: 'draft', label: 'ร่าง', count: getStatsByStatus('draft') }, { id: 'quote_created', label: 'มีใบเสนอราคา', count: getStatsByStatus('quote_created') }, { id: 'approved', label: 'อนุมัติแล้ว', count: getStatsByStatus('approved') }, { id: 'rejected', label: 'ลูกค้าปฏิเสธ', count: getStatsByStatus('rejected') }, { id: 'completed', label: 'เสร็จสิ้น', count: getStatsByStatus('completed') }, { id: 'cancelled', label: 'ยกเลิก', count: getStatsByStatus('cancelled') }].map(chip => (
           <button
             key={chip.id}
             onClick={() => setStatusFilter(chip.id)}
@@ -234,7 +234,6 @@ export function Projects({ onProjectSelect, onNavigate, user }: ProjectsProps) {
                 <option value="all">สถานะทั้งหมด</option>
                 <option value="draft">ร่าง</option>
                 <option value="quote_created">สร้างใบเสนอราคาแล้ว</option>
-                <option value="pending">รอการอนุมัติ</option>
                 <option value="approved">อนุมัติแล้ว</option>
                 <option value="rejected">ลูกค้าปฏิเสธ</option>
                 <option value="completed">เสร็จสิ้น</option>

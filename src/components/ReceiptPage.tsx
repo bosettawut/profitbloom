@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { Ban, Download, FileText, FolderOpen, X } from 'lucide-react';
+import { Ban, Download, FileText, FolderOpen, Printer, X } from 'lucide-react';
 import { api, baht, type Receipt, type User } from '../lib/api';
-import { downloadPdf } from '../lib/pdf';
+import { downloadPdf, printPages } from '../lib/pdf';
 import { FitToWidth, QuoteDocument, type QuoteDocData, type ReceiptDocInfo } from './QuoteDocument';
 import { statusPill, struck } from './ProjectItem';
 
@@ -50,6 +50,7 @@ export function ReceiptPage({ receiptId, user, onClose, onOpenQuote, onOpenProje
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const [notification, setNotification] = useState('');
   const docRef = useRef<HTMLDivElement>(null);
 
@@ -82,6 +83,20 @@ export function ReceiptPage({ receiptId, user, onClose, onOpenQuote, onOpenProje
       flash('สร้างไฟล์ PDF ไม่สำเร็จ กรุณาลองใหม่');
     } finally {
       setExporting(false);
+    }
+  };
+
+  /** the same pages as the PDF, printed straight away: nothing is downloaded */
+  const printReceipt = async () => {
+    setPrinting(true);
+    flushSync(() => setExporting(true));
+    try {
+      if (docRef.current) await printPages(docRef.current, `${receipt.code}${receipt.clientName ? '-' + receipt.clientName : ''}`);
+    } catch {
+      flash('เตรียมพิมพ์ไม่สำเร็จ กรุณาลองใหม่');
+    } finally {
+      setExporting(false);
+      setPrinting(false);
     }
   };
 
@@ -154,7 +169,11 @@ export function ReceiptPage({ receiptId, user, onClose, onOpenQuote, onOpenProje
             <div className="flex flex-wrap lg:justify-end gap-1 -mx-2 mb-4">
               <button onClick={exportPdf} disabled={exporting} className={action}>
                 <Download className="w-6 h-6" />
-                {exporting ? 'กำลังสร้าง PDF...' : 'ดาวน์โหลด PDF'}
+                {exporting && !printing ? 'กำลังสร้าง PDF...' : 'ดาวน์โหลด PDF'}
+              </button>
+              <button onClick={printReceipt} disabled={exporting} className={action}>
+                <Printer className="w-6 h-6" />
+                {printing ? 'กำลังเตรียมพิมพ์...' : 'พิมพ์'}
               </button>
               {receipt.quoteId && (
                 <button onClick={() => onOpenQuote(receipt.quoteId!)} className={action}>
