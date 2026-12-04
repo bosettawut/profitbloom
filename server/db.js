@@ -552,6 +552,13 @@ const MIGRATIONS = [
   ALTER TABLE quote_items ADD COLUMN details TEXT NOT NULL DEFAULT '';
   ALTER TABLE cost_groups ADD COLUMN quote_details TEXT NOT NULL DEFAULT '';
   `,
+
+  // 22 — a quote can name the person to talk to at a company or an office, and their number: on that quote only
+  //      (not the customer's record, not the job), for the shop's own use and never printed
+  `
+  ALTER TABLE quotes ADD COLUMN contact_name TEXT NOT NULL DEFAULT '';
+  ALTER TABLE quotes ADD COLUMN contact_phone TEXT NOT NULL DEFAULT '';
+  `,
 ];
 
 async function schemaVersion(q) {

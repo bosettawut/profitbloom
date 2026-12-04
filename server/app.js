@@ -63,6 +63,13 @@ const phone = (v, stored = '') => {
   if (error) throw new HttpError(400, error);
   return value;
 };
+/** The number of a quote's contact person: checked like phone(), saying it is the contact's number that is wrong. */
+const contactPhone = (v, stored = '') => {
+  const value = str(v, 50);
+  const error = value === stored ? '' : phoneError(value);
+  if (error) throw new HttpError(400, error.replace('เบอร์โทรศัพท์', 'เบอร์ผู้ติดต่อ'));
+  return value;
+};
 /** A customer's email address from a form; like phone(), an address that was already stored is left alone. */
 const contactEmail = (v, stored = '') => {
   const value = str(v, 200);
@@ -998,6 +1005,8 @@ async function serializeQuote(q, { withJob = false } = {}) {
     clientAddress: q.client_address,
     clientTaxId: q.client_tax_id,
     clientBranch: q.client_branch,
+    contactName: q.contact_name ?? '',
+    contactPhone: q.contact_phone ?? '',
     projectTitle: q.project_title,
     referenceNo: q.reference_no,
     eventDate: q.event_date || '',
@@ -1064,6 +1073,8 @@ async function readQuoteBody(userId, body, existing) {
     client_address: str(body.clientAddress, 500),
     client_tax_id: str(body.clientTaxId, 20),
     client_branch: str(body.clientBranch, 60),
+    contact_name: str(body.contactName, 100),
+    contact_phone: contactPhone(body.contactPhone, existing?.contact_phone),
     reference_no: str(body.referenceNo, 60),
     credit_days: creditDays(body.creditDays),
     internal_note: str(body.internalNote, 2000),
@@ -1343,11 +1354,11 @@ app.post('/api/quotes', route(async (req, res) => {
     }
     const { lastInsertRowid } = await db
       .prepare(`INSERT INTO quotes (user_id, code, customer_id, project_id, client_name, client_phone, client_email, project_title, event_date, valid_until, notes, tax_rate, discount_rate, wht_rate, vat_mode, rounding, locked_price, status,
-                                    client_address, client_tax_id, client_branch, reference_no, credit_days, internal_note, follows_project)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
+                                    client_address, client_tax_id, client_branch, reference_no, credit_days, internal_note, follows_project, contact_name, contact_phone)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
       .run(req.user.id, code, customerId, d.project_id, d.client_name, d.client_phone, d.client_email, d.project_title, d.event_date, d.valid_until, d.notes, d.tax_rate, d.discount_rate, d.wht_rate,
         d.vat_mode || req.user.vat_mode, d.rounding, lockedPrice, status,
-        d.client_address, d.client_tax_id, d.client_branch, d.reference_no, d.credit_days, d.internal_note, follows ? 1 : 0);
+        d.client_address, d.client_tax_id, d.client_branch, d.reference_no, d.credit_days, d.internal_note, follows ? 1 : 0, d.contact_name, d.contact_phone);
     await replaceQuoteItems(Number(lastInsertRowid), d.items || []);
     // a new quote for a job: the details typed before its first save
     if (follows) await applyLineDetails(Number(lastInsertRowid), d.project_id, req.body.lineDetails);
@@ -1387,10 +1398,10 @@ app.put('/api/quotes/:id', route(async (req) => {
       checkLockedPrice(existing.locked_price, d, d.items || []);
     }
     await db.prepare(`UPDATE quotes SET customer_id=?, project_id=?, client_name=?, client_phone=?, client_email=?, project_title=?, event_date=?, valid_until=?, notes=?, tax_rate=?, discount_rate=?, wht_rate=?, vat_mode=?, rounding=?, status=?,
-                                    client_address=?, client_tax_id=?, client_branch=?, reference_no=?, credit_days=?, internal_note=?, updated_at=${NOW}
+                                    client_address=?, client_tax_id=?, client_branch=?, reference_no=?, credit_days=?, internal_note=?, contact_name=?, contact_phone=?, updated_at=${NOW}
                 WHERE id = ? AND user_id = ?`)
       .run(customerId, d.project_id, d.client_name, d.client_phone, d.client_email, d.project_title, d.event_date, d.valid_until, d.notes, d.tax_rate, d.discount_rate, d.wht_rate, d.vat_mode || existing.vat_mode, d.rounding || existing.rounding || 'baht', status,
-        d.client_address, d.client_tax_id, d.client_branch, d.reference_no, d.credit_days, d.internal_note, existing.id, req.user.id);
+        d.client_address, d.client_tax_id, d.client_branch, d.reference_no, d.credit_days, d.internal_note, d.contact_name, d.contact_phone, existing.id, req.user.id);
     if (d.items) await replaceQuoteItems(existing.id, d.items);
     else if (existing.follows_project && existing.project_id) await applyLineDetails(existing.id, existing.project_id, req.body.lineDetails);
     if (job) {

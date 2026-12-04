@@ -200,6 +200,9 @@ export interface Quote {
   clientAddress: string;
   clientTaxId: string;
   clientBranch: string;
+  /** the person to talk to at a company or an office, and their number: for the shop's own use, never printed */
+  contactName: string;
+  contactPhone: string;
   projectTitle: string;
   /** the customer's own reference, such as a purchase order number */
   referenceNo: string;

@@ -1079,6 +1079,48 @@ ok('limit ติดลบ ไม่ error', r.status === 200, r.status);
   await A.call('DELETE', `/quotes/${q.id}`);
   await A.call('DELETE', `/quotes/${plain.id}`);
 }
+// --- a quote's contact person and their number: kept on the quote only (not the customer, not the job), never printed
+{
+  r = await A.call('POST', '/quotes', {
+    clientName: 'บริษัท ผู้ติดต่อ จำกัด', clientPhone: '02-123-4567', contactName: '  คุณสมหญิง ฝ่ายจัดซื้อ  ', contactPhone: ' 089-765-4321 ',
+    items: [{ description: 'ช่อดอกไม้', quantity: 1, unitPrice: 1000 }],
+  });
+  const q = r.data;
+  ok('ใบเสนอราคาเก็บชื่อและเบอร์ผู้ติดต่อ (ตัดช่องว่างหัวท้าย)', r.status === 201 && q.contactName === 'คุณสมหญิง ฝ่ายจัดซื้อ' && q.contactPhone === '089-765-4321', JSON.stringify([r.status, q.contactName, q.contactPhone]));
+  ok('เบอร์ผู้ติดต่อไม่ได้แทนเบอร์ลูกค้า', q.clientPhone === '02-123-4567', q.clientPhone);
+  const cust = (await A.call('GET', '/customers')).data.find((c) => c.name === 'บริษัท ผู้ติดต่อ จำกัด');
+  ok('ลูกค้าที่ได้จากใบไม่ได้ผู้ติดต่อไป (เก็บที่ใบเท่านั้น)', !!cust && cust.phone === '02-123-4567' && !('contactName' in cust) && !JSON.stringify(cust).includes('สมหญิง'), JSON.stringify(cust));
+  const plain = (await A.call('POST', '/quotes', { clientName: 'ลูกค้าไม่มีผู้ติดต่อ', items: [{ description: 'x', quantity: 1, unitPrice: 100 }] })).data;
+  ok('ใบที่ไม่ได้ส่งผู้ติดต่อมา → ว่าง', plain.contactName === '' && plain.contactPhone === '', JSON.stringify([plain.contactName, plain.contactPhone]));
+
+  r = await A.call('PUT', `/quotes/${q.id}`, { status: 'sent' });
+  ok('แก้แค่สถานะ → ผู้ติดต่อไม่หาย', r.status === 200 && r.data.contactName === 'คุณสมหญิง ฝ่ายจัดซื้อ' && r.data.contactPhone === '089-765-4321', JSON.stringify([r.data.contactName, r.data.contactPhone]));
+  r = await A.call('PUT', `/quotes/${q.id}`, { contactName: 'คุณวิภา', contactPhone: '02-555-0100 ต่อ 12' });
+  ok('แก้ผู้ติดต่อได้ (เบอร์มีเบอร์ต่อได้)', r.status === 200 && r.data.contactName === 'คุณวิภา' && r.data.contactPhone === '02-555-0100 ต่อ 12', JSON.stringify([r.data.contactName, r.data.contactPhone]));
+  r = await A.call('PUT', `/quotes/${q.id}`, { contactPhone: '12345' });
+  ok('เบอร์ผู้ติดต่อผิดรูปแบบ → ปฏิเสธ บอกว่าเป็นเบอร์ผู้ติดต่อ', r.status === 400 && r.data.error.startsWith('เบอร์ผู้ติดต่อไม่ถูกต้อง'), JSON.stringify(r.data));
+  ok('ใบไม่เปลี่ยนเมื่อถูกปฏิเสธ', (await A.call('GET', `/quotes/${q.id}`)).data.contactPhone === '02-555-0100 ต่อ 12');
+  r = await A.call('PUT', `/quotes/${q.id}`, { contactName: 'ช'.repeat(150) });
+  ok('ชื่อผู้ติดต่อยาวเกิน → 100 ตัว', r.status === 200 && r.data.contactName.length === 100, r.data.contactName?.length);
+  r = await A.call('PUT', `/quotes/${q.id}`, { contactName: '', contactPhone: '' });
+  ok('ลบผู้ติดต่อได้', r.status === 200 && r.data.contactName === '' && r.data.contactPhone === '', JSON.stringify([r.data.contactName, r.data.contactPhone]));
+  ok('ร้านอื่นเปิดใบนี้ไม่ได้', (await B.call('GET', `/quotes/${q.id}`)).status === 404);
+
+  // a quote of a job: the job shares the customer's name, phone and email with it, not the contact
+  const job = (await A.call('POST', '/projects', { title: 'งานบริษัท', projectType: 'อื่นๆ', client: 'บริษัท ผู้ติดต่อ จำกัด', phone: '02-123-4567' })).data;
+  r = await A.call('POST', '/quotes', { projectId: job.id, clientName: 'บริษัท ผู้ติดต่อ จำกัด', clientPhone: '02-123-4567', projectTitle: job.title, contactName: 'คุณสมหญิง', contactPhone: '089-765-4321' });
+  const jq = r.data;
+  ok('ใบของโปรเจ็กต์ก็มีผู้ติดต่อได้', r.status === 201 && jq.followsProject === true && jq.contactName === 'คุณสมหญิง' && jq.contactPhone === '089-765-4321', JSON.stringify([r.status, jq.followsProject, jq.contactName]));
+  let pj = (await A.call('GET', `/projects/${job.id}`)).data;
+  ok('โปรเจ็กต์ไม่ได้ผู้ติดต่อไป และเบอร์ลูกค้าของโปรเจ็กต์ไม่เปลี่ยน', pj.phone === '02-123-4567' && !JSON.stringify(pj).includes('สมหญิง') && !JSON.stringify(pj).includes('089-765-4321'), JSON.stringify([pj.phone]));
+  r = await A.call('PUT', `/projects/${job.id}`, { phone: '02-765-4321', notes: 'แก้ที่โปรเจ็กต์' });
+  const after = (await A.call('GET', `/quotes/${jq.id}`)).data;
+  ok('แก้เบอร์ที่โปรเจ็กต์ → ใบได้เบอร์ลูกค้าใหม่ ผู้ติดต่อยังอยู่', r.status === 200 && after.clientPhone === '02-765-4321' && after.contactName === 'คุณสมหญิง' && after.contactPhone === '089-765-4321', JSON.stringify([after.clientPhone, after.contactName, after.contactPhone]));
+  await A.call('DELETE', `/quotes/${jq.id}`);
+  await A.call('DELETE', `/projects/${job.id}`);
+  await A.call('DELETE', `/quotes/${q.id}`);
+  await A.call('DELETE', `/quotes/${plain.id}`);
+}
 
 // --- a customer's credit, and the details a job shares with its quote
 {
