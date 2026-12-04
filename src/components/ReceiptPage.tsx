@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom';
 import { Ban, Download, FileText, FolderOpen, Printer, X } from 'lucide-react';
 import { api, baht, type Receipt, type User } from '../lib/api';
 import { downloadPdf, printPages } from '../lib/pdf';
+import { IconAction } from './IconAction';
 import { FitToWidth, QuoteDocument, type QuoteDocData, type ReceiptDocInfo } from './QuoteDocument';
 import { statusPill, struck } from './ProjectItem';
 
@@ -73,7 +74,6 @@ export function ReceiptPage({ receiptId, user, onClose, onOpenQuote, onOpenProje
   const cancelled = receipt.status === 'cancelled';
   const doc = receiptDoc(receipt);
   const money = (n: number) => baht(n, Number.isInteger(n) ? 0 : 2);
-  const action = 'flex flex-col items-center gap-1.5 min-w-[4.5rem] px-2 py-2 rounded-2xl text-xs font-medium text-ink-muted hover:bg-[#F1F0F5] hover:text-ink transition-colors disabled:opacity-60';
 
   const exportPdf = async () => {
     flushSync(() => setExporting(true));
@@ -167,31 +167,26 @@ export function ReceiptPage({ receiptId, user, onClose, onOpenQuote, onOpenProje
 
           <div>
             <div className="flex flex-wrap lg:justify-end gap-1 -mx-2 mb-4">
-              <button onClick={exportPdf} disabled={exporting} className={action}>
-                <Download className="w-6 h-6" />
+              <IconAction icon={Download} onClick={exportPdf} disabled={exporting}>
                 {exporting && !printing ? 'กำลังสร้าง PDF...' : 'ดาวน์โหลด PDF'}
-              </button>
-              <button onClick={printReceipt} disabled={exporting} className={action}>
-                <Printer className="w-6 h-6" />
+              </IconAction>
+              <IconAction icon={Printer} onClick={printReceipt} disabled={exporting}>
                 {printing ? 'กำลังเตรียมพิมพ์...' : 'พิมพ์'}
-              </button>
+              </IconAction>
               {receipt.quoteId && (
-                <button onClick={() => onOpenQuote(receipt.quoteId!)} className={action}>
-                  <FileText className="w-6 h-6" />
+                <IconAction icon={FileText} onClick={() => onOpenQuote(receipt.quoteId!)}>
                   เปิดใบเสนอราคา
-                </button>
+                </IconAction>
               )}
               {receipt.projectId && (
-                <button onClick={() => onOpenProject(receipt.projectId!)} className={action}>
-                  <FolderOpen className="w-6 h-6" />
+                <IconAction icon={FolderOpen} onClick={() => onOpenProject(receipt.projectId!)}>
                   เปิดโปรเจ็กต์
-                </button>
+                </IconAction>
               )}
               {!cancelled && (
-                <button onClick={() => setConfirming(true)} className={`${action} !text-rose-600 hover:!bg-rose-50`}>
-                  <Ban className="w-6 h-6" />
+                <IconAction icon={Ban} tone="red" onClick={() => setConfirming(true)}>
                   ยกเลิกใบเสร็จ
-                </button>
+                </IconAction>
               )}
             </div>
             <p className="text-sm font-medium text-ink">{receipt.withholding > 0 ? 'ยอดรับชำระ (หลังหัก ณ ที่จ่าย)' : 'ยอดรับชำระ'}</p>

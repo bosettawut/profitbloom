@@ -5,6 +5,7 @@ import { downloadPdf, printPages } from '../lib/pdf';
 import { flushSync } from 'react-dom';
 import { FitToWidth, QuoteDocument } from './QuoteDocument';
 import { CustomerPicker } from './CustomerPicker';
+import { IconAction } from './IconAction';
 import { DateField, thaiShortDate } from './DateField';
 import { statusPill, struck } from './ProjectItem';
 import { QUOTE_STATUS_OPTIONS, StatusDialog } from './StatusDialog';
@@ -535,7 +536,6 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
   );
   /** a rate typed inside the summary, beside the amount it leads to */
   const rateBox = 'pb-input pb-input-sm !w-20 text-right';
-  const action = 'flex flex-col items-center gap-1.5 min-w-[4.5rem] px-2 py-2 rounded-2xl text-xs font-medium text-ink-muted hover:bg-[#F1F0F5] hover:text-ink transition-colors disabled:opacity-60';
 
   return (
     <div className="p-5 md:p-10 pb-28 md:pb-10">
@@ -736,37 +736,31 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
 
           <div>
             <div className="flex flex-wrap lg:justify-end gap-1 -mx-2 mb-4">
-              <button onClick={handlePreview} className={action}>
-                <Eye className="w-6 h-6" />
+              <IconAction icon={Eye} onClick={handlePreview}>
                 ดูตัวอย่าง
-              </button>
-              <button onClick={exportPdf} disabled={saving || exporting} className={action}>
-                <Download className="w-6 h-6" />
+              </IconAction>
+              <IconAction icon={Download} onClick={exportPdf} disabled={saving || exporting}>
                 {exporting && !printing ? 'กำลังสร้าง PDF...' : 'ดาวน์โหลด PDF'}
-              </button>
+              </IconAction>
               {/* printed straight from here: the same pages as the PDF, with nothing downloaded */}
-              <button onClick={printQuote} disabled={saving || exporting} className={action}>
-                <Printer className="w-6 h-6" />
+              <IconAction icon={Printer} onClick={printQuote} disabled={saving || exporting}>
                 {printing ? 'กำลังเตรียมพิมพ์...' : 'พิมพ์'}
-              </button>
+              </IconAction>
               {savedId && status === 'approved' && !locked && (
-                <button onClick={startReceipt} disabled={saving} className={`${action} !text-[#673AB7]`}>
-                  <ReceiptIcon className="w-6 h-6" />
+                <IconAction icon={ReceiptIcon} onClick={startReceipt} disabled={saving}>
                   ออกใบเสร็จ
-                </button>
+                </IconAction>
               )}
               {savedId && status === 'approved' && !projectId && (
-                <button onClick={makeProject} disabled={saving} className={action}>
-                  <FolderPlus className="w-6 h-6" />
+                <IconAction icon={FolderPlus} onClick={makeProject} disabled={saving}>
                   สร้างโปรเจ็กต์และใส่ต้นทุน
-                </button>
+                </IconAction>
               )}
               {/* a quote linked to a job but not tied to it (the job was made from it): its lines are its own, the job is a click away */}
               {savedId && projectId && !follows && (
-                <button onClick={() => backToProject('page')} className={action}>
-                  <FolderOpen className="w-6 h-6" />
+                <IconAction icon={FolderOpen} onClick={() => backToProject('page')}>
                   เปิดโปรเจ็กต์
-                </button>
+                </IconAction>
               )}
             </div>
             <p className="text-sm font-medium text-ink">จำนวนเงินรวมทั้งสิ้น</p>
