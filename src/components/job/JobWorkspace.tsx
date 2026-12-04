@@ -161,8 +161,9 @@ export function JobWorkspace({ project, user, onBack, onUpdate, onDelete, onCrea
   return (
     <div className="pb-framed p-5 md:p-10 pb-32 md:pb-28">
       {/* Header */}
-      <button onClick={back} className="flex items-center gap-2 text-sm text-[#673AB7] hover:text-[#35235e] mb-4">
-        <ArrowLeft className="w-4 h-4" /> โปรเจ็กต์ทั้งหมด
+      {/* the way back to the list, on a light purple pill so it is easy to find, apart from the page's solid purple buttons */}
+      <button onClick={back} className="inline-flex items-center gap-2 rounded-full bg-[#EDE7F6] text-[#5E35B1] ring-1 ring-inset ring-[#C4B5FD] hover:bg-[#E3DAF3] hover:text-[#4527A0] pl-3.5 pr-[1.125rem] py-[0.5625rem] text-base font-medium mb-4 transition-colors">
+        <ArrowLeft className="w-5 h-5" /> โปรเจ็กต์ทั้งหมด
       </button>
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6">
         <div className="min-w-0">
