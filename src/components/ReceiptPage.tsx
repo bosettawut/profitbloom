@@ -4,6 +4,7 @@ import { Ban, Download, FileText, FolderOpen, Printer, X } from 'lucide-react';
 import { api, baht, type Receipt, type User } from '../lib/api';
 import { downloadPdf, printPages } from '../lib/pdf';
 import { IconAction } from './IconAction';
+import { SignatureTick } from './SignatureTick';
 import { FitToWidth, QuoteDocument, type QuoteDocData, type ReceiptDocInfo } from './QuoteDocument';
 import { statusPill, struck } from './ProjectItem';
 
@@ -28,6 +29,7 @@ export const receiptDoc = (r: Receipt): { quote: QuoteDocData; receipt: ReceiptD
     whtRate: r.whtRate,
     vatMode: r.vatMode,
     rounding: r.rounding,
+    showSignature: r.showSignature,
     items: r.items,
   },
   receipt: { title: r.title, paidDate: r.paidDate, paymentMethodText: r.paymentMethodText, quoteCode: r.quoteCode, cancelled: r.status === 'cancelled' },
@@ -97,6 +99,19 @@ export function ReceiptPage({ receiptId, user, onClose, onOpenQuote, onOpenProje
     } finally {
       setExporting(false);
       setPrinting(false);
+    }
+  };
+
+  /** the signature is ticked on or off straight away (a receipt has nothing else to save): shown at once, put back if the save fails */
+  const setSignature = async (showSignature: boolean) => {
+    const before = receipt;
+    setReceipt({ ...receipt, showSignature });
+    try {
+      setReceipt(await api.setReceiptSignature(receipt.id, showSignature));
+      flash(showSignature ? 'ใส่ลายเซ็นในใบเสร็จนี้แล้ว' : 'เอาลายเซ็นออกจากใบเสร็จนี้แล้ว');
+    } catch (err) {
+      setReceipt(before);
+      flash((err as Error).message);
     }
   };
 
@@ -195,6 +210,7 @@ export function ReceiptPage({ receiptId, user, onClose, onOpenQuote, onOpenProje
               {row('วันที่รับเงิน', receipt.paidDateText)}
               {row('วิธีรับเงิน', receipt.paymentMethodText)}
               {row('วันที่ออก', receipt.createdDate)}
+              <SignatureTick has={!!user.businessSignature} checked={receipt.showSignature} onChange={setSignature} />
             </div>
           </div>
         </div>

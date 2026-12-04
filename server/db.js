@@ -567,6 +567,14 @@ const MIGRATIONS = [
   UPDATE projects p SET status = CASE WHEN EXISTS (SELECT 1 FROM quotes q WHERE q.project_id = p.id) THEN 'quote_created' ELSE 'draft' END
    WHERE p.status = 'pending';
   `,
+
+  // 24 — the shop's signature (an image, as a data URL like its logo; '' = none), and on each quote and receipt whether
+  //      it is printed there (quotes and receipts made before keep none)
+  `
+  ALTER TABLE users ADD COLUMN business_signature TEXT NOT NULL DEFAULT '';
+  ALTER TABLE quotes ADD COLUMN show_signature INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE receipts ADD COLUMN show_signature INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 async function schemaVersion(q) {

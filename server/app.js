@@ -135,6 +135,8 @@ const publicUser = async (u) => ({
   businessPhone: u.business_phone,
   businessTaxId: u.business_tax_id,
   businessLogo: u.business_logo,
+  /** the shop's signature, printed on the quotes and receipts ticked for it ('' = none) */
+  businessSignature: u.business_signature ?? '',
   // the ProfitBloom subscription this shop is on; changed by ProfitBloom, not by the shop
   plan: u.plan,
   trialEndsAt: u.trial_ends_at,
@@ -366,6 +368,13 @@ app.put('/api/account', route(async (req) => {
     if (logo && (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logo) || logo.length > 400_000))
       throw new HttpError(400, 'ไฟล์โลโก้ไม่ถูกต้องหรือใหญ่เกินไป (PNG, JPG หรือ WebP)');
     await db.prepare('UPDATE users SET business_logo = ? WHERE id = ?').run(logo, req.user.id);
+  }
+  if ('businessSignature' in req.body) {
+    const signature = typeof req.body.businessSignature === 'string' ? req.body.businessSignature : '';
+    // like the logo: shrunk in the browser first, a data URL of ~300 KB at most
+    if (signature && (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(signature) || signature.length > 400_000))
+      throw new HttpError(400, 'ไฟล์ลายเซ็นไม่ถูกต้องหรือใหญ่เกินไป (PNG, JPG หรือ WebP)');
+    await db.prepare('UPDATE users SET business_signature = ? WHERE id = ?').run(signature, req.user.id);
   }
   const { currentPassword, newPassword } = req.body;
   if (newPassword) {
@@ -1006,6 +1015,8 @@ async function serializeQuote(q, { withJob = false } = {}) {
     clientBranch: q.client_branch,
     contactName: q.contact_name ?? '',
     contactPhone: q.contact_phone ?? '',
+    /** the shop's signature is printed on it */
+    showSignature: !!q.show_signature,
     projectTitle: q.project_title,
     referenceNo: q.reference_no,
     eventDate: q.event_date || '',
@@ -1074,6 +1085,8 @@ async function readQuoteBody(userId, body, existing) {
     client_branch: str(body.clientBranch, 60),
     contact_name: str(body.contactName, 100),
     contact_phone: contactPhone(body.contactPhone, existing?.contact_phone),
+    // left out: a new quote takes the signature when the shop has one, a saved one keeps what it had
+    show_signature: 'showSignature' in body ? (body.showSignature ? 1 : 0) : undefined,
     reference_no: str(body.referenceNo, 60),
     credit_days: creditDays(body.creditDays),
     internal_note: str(body.internalNote, 2000),
@@ -1353,11 +1366,12 @@ app.post('/api/quotes', route(async (req, res) => {
     }
     const { lastInsertRowid } = await db
       .prepare(`INSERT INTO quotes (user_id, code, customer_id, project_id, client_name, client_phone, client_email, project_title, event_date, valid_until, notes, tax_rate, discount_rate, wht_rate, vat_mode, rounding, locked_price, status,
-                                    client_address, client_tax_id, client_branch, reference_no, credit_days, internal_note, follows_project, contact_name, contact_phone)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
+                                    client_address, client_tax_id, client_branch, reference_no, credit_days, internal_note, follows_project, contact_name, contact_phone, show_signature)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
       .run(req.user.id, code, customerId, d.project_id, d.client_name, d.client_phone, d.client_email, d.project_title, d.event_date, d.valid_until, d.notes, d.tax_rate, d.discount_rate, d.wht_rate,
         d.vat_mode || req.user.vat_mode, d.rounding, lockedPrice, status,
-        d.client_address, d.client_tax_id, d.client_branch, d.reference_no, d.credit_days, d.internal_note, follows ? 1 : 0, d.contact_name, d.contact_phone);
+        d.client_address, d.client_tax_id, d.client_branch, d.reference_no, d.credit_days, d.internal_note, follows ? 1 : 0, d.contact_name, d.contact_phone,
+        d.show_signature ?? (req.user.business_signature ? 1 : 0));
     await replaceQuoteItems(Number(lastInsertRowid), d.items || []);
     // a new quote for a job: the details typed before its first save
     if (follows) await applyLineDetails(Number(lastInsertRowid), d.project_id, req.body.lineDetails);
@@ -1397,10 +1411,10 @@ app.put('/api/quotes/:id', route(async (req) => {
       checkLockedPrice(existing.locked_price, d, d.items || []);
     }
     await db.prepare(`UPDATE quotes SET customer_id=?, project_id=?, client_name=?, client_phone=?, client_email=?, project_title=?, event_date=?, valid_until=?, notes=?, tax_rate=?, discount_rate=?, wht_rate=?, vat_mode=?, rounding=?, status=?,
-                                    client_address=?, client_tax_id=?, client_branch=?, reference_no=?, credit_days=?, internal_note=?, contact_name=?, contact_phone=?, updated_at=${NOW}
+                                    client_address=?, client_tax_id=?, client_branch=?, reference_no=?, credit_days=?, internal_note=?, contact_name=?, contact_phone=?, show_signature=?, updated_at=${NOW}
                 WHERE id = ? AND user_id = ?`)
       .run(customerId, d.project_id, d.client_name, d.client_phone, d.client_email, d.project_title, d.event_date, d.valid_until, d.notes, d.tax_rate, d.discount_rate, d.wht_rate, d.vat_mode || existing.vat_mode, d.rounding || existing.rounding || 'baht', status,
-        d.client_address, d.client_tax_id, d.client_branch, d.reference_no, d.credit_days, d.internal_note, d.contact_name, d.contact_phone, existing.id, req.user.id);
+        d.client_address, d.client_tax_id, d.client_branch, d.reference_no, d.credit_days, d.internal_note, d.contact_name, d.contact_phone, d.show_signature ?? existing.show_signature, existing.id, req.user.id);
     if (d.items) await replaceQuoteItems(existing.id, d.items);
     else if (existing.follows_project && existing.project_id) await applyLineDetails(existing.id, existing.project_id, req.body.lineDetails);
     if (job) {
@@ -1521,6 +1535,8 @@ async function serializeReceipt(r) {
     clientAddress: r.client_address,
     clientTaxId: r.client_tax_id,
     clientBranch: r.client_branch,
+    /** the shop's signature is printed on it (it starts as its quote had it) */
+    showSignature: !!r.show_signature,
     projectTitle: r.project_title,
     referenceNo: r.reference_no,
     eventDate: r.event_date || '',
@@ -1579,10 +1595,11 @@ export async function issueReceipt(userId, quote, { paidDate: askedDate, payment
     const code = await nextCode('receipts', userId, 'RE');
     const { lastInsertRowid } = await db
       .prepare(`INSERT INTO receipts (user_id, code, quote_id, project_id, customer_id, quote_code, client_name, client_phone, client_email, client_address, client_tax_id, client_branch,
-                  project_title, reference_no, event_date, notes, tax_rate, discount_rate, wht_rate, vat_mode, rounding, paid_date, payment_method)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
+                  project_title, reference_no, event_date, notes, tax_rate, discount_rate, wht_rate, vat_mode, rounding, paid_date, payment_method, show_signature)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
       .run(userId, code, quote.id, quote.project_id, quote.customer_id, quote.code, quote.client_name, quote.client_phone, quote.client_email, quote.client_address, quote.client_tax_id, quote.client_branch,
-        quote.project_title, quote.reference_no, quote.event_date, quote.notes, quote.tax_rate, quote.discount_rate, quote.wht_rate, quote.vat_mode, ROUNDINGS.includes(quote.rounding) ? quote.rounding : 'baht', paidDate, method);
+        quote.project_title, quote.reference_no, quote.event_date, quote.notes, quote.tax_rate, quote.discount_rate, quote.wht_rate, quote.vat_mode, ROUNDINGS.includes(quote.rounding) ? quote.rounding : 'baht', paidDate, method,
+        quote.show_signature ? 1 : 0);
     const receiptId = Number(lastInsertRowid);
     const ins = db.prepare('INSERT INTO receipt_items (receipt_id, description, quantity, unit, unit_price, round_up, sort) VALUES (?, ?, ?, ?, ?, ?, ?)');
     for (const [idx, i] of items.entries()) await ins.run(receiptId, i.description, i.quantity, i.unit ?? '', i.unit_price, i.round_up ? 1 : 0, idx);
@@ -1609,6 +1626,13 @@ export async function amountOfQuote(q) {
  * Cancels a receipt. It stays, with its number, marked cancelled. Its quote is cancelled with it and leaves its job,
  * which goes back to the draft (or the status of another quote it has), ready for a new quote.
  */
+/** whether the shop's signature is printed on a receipt: the one thing about it that can still change */
+app.put('/api/receipts/:id/signature', route(async (req) => {
+  const r = await getReceipt(req.user.id, req.params.id);
+  await db.prepare(`UPDATE receipts SET show_signature = ?, updated_at = ${NOW} WHERE id = ?`).run(req.body.showSignature ? 1 : 0, r.id);
+  return serializeReceipt(await getReceipt(req.user.id, r.id));
+}));
+
 app.post('/api/receipts/:id/cancel', route(async (req) => {
   const r = await getReceipt(req.user.id, req.params.id);
   if (r.status === 'cancelled') throw new HttpError(400, `ใบเสร็จ ${r.code} ถูกยกเลิกแล้ว`);
