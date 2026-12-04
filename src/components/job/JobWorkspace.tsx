@@ -247,6 +247,7 @@ export function JobWorkspace({ project, user, onBack, onUpdate, onDelete, onCrea
                 <CustomerPicker
                   className="pb-input pb-input-sm"
                   value={draft.client}
+                  placeholder="ชื่อหน่วยงาน/ชื่อบริษัท/ชื่อลูกค้า"
                   onChange={(client) => patch({ client, customerId: null })}
                   onPick={(c) => patch({ customerId: c.id, client: c.name, phone: c.phone, email: c.email })}
                 />

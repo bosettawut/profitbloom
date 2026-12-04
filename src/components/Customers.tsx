@@ -77,7 +77,7 @@ export function CustomerForm({ customer, initialName = '', onClose, onSaved }: C
         <p className="text-sm text-ink-muted mb-4">ข้อมูลติดต่อนี้ใช้เติมให้อัตโนมัติตอนสร้างโปรเจ็กต์และใบเสนอราคา</p>
 
         <div className="grid sm:grid-cols-2 gap-4">
-          <div className="sm:col-span-2">{field('ชื่อลูกค้า *', 'name', 'text', 'เช่น คุณสมชาย')}</div>
+          <div className="sm:col-span-2">{field('ชื่อลูกค้า *', 'name', 'text', 'ชื่อหน่วยงาน/ชื่อบริษัท/ชื่อลูกค้า')}</div>
           {field('เบอร์โทรศัพท์', 'phone', 'tel', 'เช่น 081-234-5678')}
           {field('LINE', 'lineId', 'text', 'เช่น @somchai')}
           <div className="sm:col-span-2">{field('อีเมล', 'email', 'email', 'เช่น somchai@email.com')}</div>

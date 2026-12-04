@@ -364,7 +364,7 @@ export function NewProject({ user, onCreated, onClose }: NewProjectProps) {
             <label className="pb-label">ชื่อลูกค้า</label>
             <CustomerPicker
               value={draft.client}
-              placeholder="เช่น คุณสมชาย"
+              placeholder="ชื่อหน่วยงาน/ชื่อบริษัท/ชื่อลูกค้า"
               onChange={(client) => {
                 // On a copy, typing another name over the customer's makes it someone else's job: the phone and
                 // email that came with the copy are theirs, so they go too (unless they were already changed).

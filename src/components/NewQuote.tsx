@@ -65,6 +65,9 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
     clientAddress: '',
     clientTaxId: '',
     clientBranch: '',
+    // the person to talk to at a company or an office: on this quote only, never printed
+    contactName: '',
+    contactPhone: '',
     projectTitle: fromProject?.title ?? '',
     referenceNo: '',
     eventDate: fromProject?.eventDate ?? '',
@@ -146,6 +149,8 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
           clientAddress: q.clientAddress ?? '',
           clientTaxId: q.clientTaxId ?? '',
           clientBranch: q.clientBranch ?? '',
+          contactName: q.contactName ?? '',
+          contactPhone: q.contactPhone ?? '',
           projectTitle: q.projectTitle,
           referenceNo: q.referenceNo ?? '',
           // the event date of a job's quote is the job's (an older quote can be behind until it is next saved)
@@ -613,7 +618,7 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
               <label className="pb-label">ชื่อลูกค้า *</label>
               <CustomerPicker
                 value={quoteData.clientName}
-                placeholder="เช่น คุณสมชาย"
+                placeholder="ชื่อหน่วยงาน/ชื่อบริษัท/ชื่อลูกค้า"
                 onChange={(clientName) => {
                   setCustomerId(null);
                   setQuoteData({ ...quoteData, clientName });
@@ -633,6 +638,35 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
                   });
                 }}
               />
+            </div>
+            {/* the person to talk to at a company or an office: kept on this quote only, and never printed */}
+            <div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-4">
+                <div>
+                  <label className="pb-label">ชื่อผู้ติดต่อ</label>
+                  <input
+                    type="text"
+                    aria-label="ชื่อผู้ติดต่อ"
+                    value={quoteData.contactName}
+                    onChange={(e) => setQuoteData({ ...quoteData, contactName: e.target.value })}
+                    className="pb-input"
+                    maxLength={100}
+                    placeholder="เช่น คุณสมหญิง ฝ่ายจัดซื้อ"
+                  />
+                </div>
+                <div>
+                  <label className="pb-label">เบอร์ผู้ติดต่อ</label>
+                  <input
+                    type="tel"
+                    aria-label="เบอร์ผู้ติดต่อ"
+                    value={quoteData.contactPhone}
+                    onChange={(e) => setQuoteData({ ...quoteData, contactPhone: e.target.value })}
+                    className="pb-input"
+                    placeholder="เช่น 089-765-4321"
+                  />
+                </div>
+              </div>
+              <p className="mt-1.5 text-xs text-ink-muted">ผู้ติดต่อเก็บไว้ดูในระบบ ไม่แสดงในใบเสนอราคาและใบเสร็จ</p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-4">
               <div>
