@@ -1082,6 +1082,53 @@ ok('limit ติดลบ ไม่ error', r.status === 200, r.status);
   await A.call('DELETE', `/quotes/${q.id}`);
   await A.call('DELETE', `/quotes/${plain.id}`);
 }
+// --- the shop's signature: uploaded in Settings, printed on the quotes and receipts ticked for it
+{
+  const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  r = await A.call('GET', '/auth/me');
+  ok('ยังไม่มีลายเซ็น → ว่าง', r.data.user.businessSignature === '', JSON.stringify(r.data.user.businessSignature));
+  let q = (await A.call('POST', '/quotes', { clientName: 'คุณลายเซ็น', items: [{ description: 'ช่อดอกไม้', quantity: 1, unitPrice: 1000 }] })).data;
+  ok('ร้านยังไม่มีลายเซ็น: ใบใหม่ไม่ติ๊กลายเซ็น', q.showSignature === false, q.showSignature);
+  await A.call('DELETE', `/quotes/${q.id}`);
+
+  r = await A.call('PUT', '/account', { name: 'ร้านเอ', businessSignature: 'data:text/html;base64,PHNjcmlwdD4=' });
+  ok('ลายเซ็นที่ไม่ใช่รูป → ปฏิเสธ', r.status === 400 && r.data.error.includes('ลายเซ็น'), JSON.stringify(r.data));
+  r = await A.call('PUT', '/account', { name: 'ร้านเอ', businessSignature: 'data:image/png;base64,' + 'A'.repeat(500_000) });
+  ok('ลายเซ็นใหญ่เกิน → ปฏิเสธ', r.status === 400 && r.data.error.includes('ลายเซ็น'), JSON.stringify(r.data).slice(0, 200));
+  r = await A.call('PUT', '/account', { name: 'ร้านเอ', businessSignature: SIG });
+  ok('บันทึกลายเซ็น', r.status === 200 && r.data.user.businessSignature === SIG, r.status);
+  r = await A.call('PUT', '/account', { name: 'ร้านเอ' });
+  ok('บันทึกตั้งค่าอื่นโดยไม่ส่งลายเซ็น → ลายเซ็นไม่หาย', r.status === 200 && r.data.user.businessSignature === SIG);
+  ok('ร้านอื่นไม่ได้ลายเซ็นนี้', (await B.call('GET', '/auth/me')).data.user.businessSignature === '');
+
+  q = (await A.call('POST', '/quotes', { clientName: 'คุณลายเซ็น', items: [{ description: 'ช่อดอกไม้', quantity: 1, unitPrice: 1000 }] })).data;
+  ok('มีลายเซ็นแล้ว: ใบใหม่ติ๊กลายเซ็นไว้ให้', q.showSignature === true, q.showSignature);
+  const off = (await A.call('POST', '/quotes', { clientName: 'คุณไม่เอาลายเซ็น', showSignature: false, items: [{ description: 'x', quantity: 1, unitPrice: 100 }] })).data;
+  ok('ใบใหม่ที่เอาติ๊กออก → ไม่มีลายเซ็น', off.showSignature === false, off.showSignature);
+  r = await A.call('PUT', `/quotes/${off.id}`, { status: 'rejected' });
+  ok('แก้แค่สถานะ → ติ๊กคงเดิม', r.status === 200 && r.data.showSignature === false, r.data.showSignature);
+  r = await A.call('PUT', `/quotes/${off.id}`, { showSignature: true });
+  ok('ติ๊กลายเซ็นทีหลังได้', r.status === 200 && r.data.showSignature === true, r.data.showSignature);
+  r = await A.call('PUT', `/quotes/${q.id}`, { showSignature: false });
+  ok('เอาติ๊กออกได้', r.status === 200 && r.data.showSignature === false, r.data.showSignature);
+  await A.call('PUT', `/quotes/${q.id}`, { showSignature: true, status: 'approved' });
+
+  // a receipt starts with its quote's choice, and can change it on its own
+  r = await A.call('POST', `/quotes/${q.id}/receipt`, { paidDate: '2031-12-01', paymentMethod: 'cash' });
+  const rc = r.data;
+  ok('ใบเสร็จได้ลายเซ็นตามใบเสนอราคา', r.status === 201 && rc.showSignature === true, JSON.stringify([r.status, rc.showSignature]));
+  r = await A.call('PUT', `/receipts/${rc.id}/signature`, { showSignature: false });
+  ok('เอาลายเซ็นออกจากใบเสร็จได้ (ใบเสนอราคาไม่เปลี่ยน)', r.status === 200 && r.data.showSignature === false && (await A.call('GET', `/quotes/${q.id}`)).data.showSignature === true, JSON.stringify([r.status, r.data.showSignature]));
+  r = await A.call('PUT', `/receipts/${rc.id}/signature`, { showSignature: true });
+  ok('ใส่กลับได้ และข้อมูลอื่นของใบเสร็จไม่เปลี่ยน', r.status === 200 && r.data.showSignature === true && r.data.code === rc.code && r.data.totalAmount === rc.totalAmount && r.data.status === 'issued', JSON.stringify([r.data.showSignature, r.data.totalAmount]));
+  ok('ร้านอื่นแก้ลายเซ็นในใบเสร็จนี้ไม่ได้', (await B.call('PUT', `/receipts/${rc.id}/signature`, { showSignature: false })).status === 404);
+  ok('ใบเสร็จที่ไม่มีอยู่ → 404', (await A.call('PUT', '/receipts/999999/signature', { showSignature: true })).status === 404);
+
+  r = await A.call('PUT', '/account', { name: 'ร้านเอ', businessSignature: '' });
+  ok('ลบลายเซ็นได้', r.status === 200 && r.data.user.businessSignature === '');
+  await A.call('POST', `/receipts/${rc.id}/cancel`);
+  await A.call('DELETE', `/quotes/${off.id}`);
+}
 // --- a quote's contact person and their number: kept on the quote only (not the customer, not the job), never printed
 {
   r = await A.call('POST', '/quotes', {

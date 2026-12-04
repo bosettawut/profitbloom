@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { BarChart3, ChevronRight, Crown, ImagePlus, LogOut, MonitorSmartphone, Plus, Receipt, Save, ShieldCheck, Trash2, Users } from 'lucide-react';
+import { BarChart3, ChevronRight, Crown, ImagePlus, LogOut, MonitorSmartphone, PenLine, Plus, Receipt, Save, ShieldCheck, Trash2, Users } from 'lucide-react';
 import { api, User, type ShopCategory, type VatMode } from '../lib/api';
 import { resizeLogo } from '../lib/brand';
 import { useLeaveGuard } from '../lib/leave';
@@ -135,9 +135,11 @@ export function AccountSettings({ user, onUserUpdated, onLogout, onLogoutAll, on
     businessPhone: user.businessPhone,
     businessTaxId: user.businessTaxId,
     businessLogo: user.businessLogo,
+    businessSignature: user.businessSignature ?? '',
     vatMode: user.vatMode,
   });
   const fileInput = useRef<HTMLInputElement>(null);
+  const signatureInput = useRef<HTMLInputElement>(null);
   const [rules, setRules] = useState<Rules>(withDefaults(user.rules));
 
   const handleLogoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -147,6 +149,19 @@ export function AccountSettings({ user, onUserUpdated, onLogout, onLogoutAll, on
     try {
       const businessLogo = await resizeLogo(file);
       setForm((f) => ({ ...f, businessLogo }));
+      setMessage(null);
+    } catch (err) {
+      setMessage({ ok: false, text: (err as Error).message });
+    }
+  };
+  /** a signature is wide: it is kept up to 600 × 240px, PNG keeping its see-through background */
+  const handleSignatureFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const businessSignature = await resizeLogo(file, 600, 240);
+      setForm((f) => ({ ...f, businessSignature }));
       setMessage(null);
     } catch (err) {
       setMessage({ ok: false, text: (err as Error).message });
@@ -255,6 +270,39 @@ export function AccountSettings({ user, onUserUpdated, onLogout, onLogoutAll, on
                     </button>
                   )}
                   <p className="w-full text-xs text-ink-muted">PNG, JPG หรือ WebP ภาพสี่เหลี่ยมจัตุรัสพื้นใสจะดูดีที่สุด</p>
+                </div>
+              </div>
+
+              {/* the shop's signature: printed over "ผู้เสนอราคา" / "ผู้รับเงิน" on the quotes and receipts ticked for it */}
+              <div className="pt-2">
+                <p className="pb-label">ลายเซ็นอิเล็กทรอนิกส์</p>
+                <div className="flex flex-col sm:flex-row sm:items-center xl:flex-col xl:items-start 2xl:flex-row 2xl:items-center gap-5">
+                  <div className="flex flex-col items-center justify-end rounded-2xl px-4 pt-3 pb-2 bg-white border border-line sm:w-64 shrink-0 h-28">
+                    {form.businessSignature ? (
+                      <img src={form.businessSignature} alt="ลายเซ็น" className="max-w-full max-h-16 object-contain" />
+                    ) : (
+                      <div aria-label="ยังไม่มีลายเซ็น" className="flex-1 w-full rounded-xl border border-dashed border-line text-ink-muted flex items-center justify-center">
+                        <PenLine className="w-5 h-5" />
+                      </div>
+                    )}
+                    <div className="w-full border-t border-[#BDB8CC] mt-1 pt-1 text-center text-xs text-ink-muted">ผู้เสนอราคา / ผู้รับเงิน</div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <input ref={signatureInput} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" aria-label="ไฟล์ลายเซ็น" onChange={handleSignatureFile} />
+                    <button type="button" onClick={() => signatureInput.current?.click()} className="pb-btn-secondary">
+                      <PenLine className="w-4 h-4" />
+                      {form.businessSignature ? 'เปลี่ยนลายเซ็น' : 'อัปโหลดลายเซ็น'}
+                    </button>
+                    {form.businessSignature && (
+                      <button type="button" onClick={() => setForm((f) => ({ ...f, businessSignature: '' }))} className="pb-btn-secondary !text-rose-600">
+                        <Trash2 className="w-4 h-4" />
+                        ลบลายเซ็น
+                      </button>
+                    )}
+                    <p className="w-full text-xs text-ink-muted">
+                      ใส่ในใบเสนอราคาและใบเสร็จได้ เลือกติ๊กทีละใบ ใบใหม่ติ๊กไว้ให้ · PNG พื้นใสจะดูดีที่สุด
+                    </p>
+                  </div>
                 </div>
               </div>
 

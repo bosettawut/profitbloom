@@ -6,6 +6,7 @@ import { flushSync } from 'react-dom';
 import { FitToWidth, QuoteDocument } from './QuoteDocument';
 import { CustomerPicker } from './CustomerPicker';
 import { IconAction } from './IconAction';
+import { SignatureTick } from './SignatureTick';
 import { DateField, thaiShortDate } from './DateField';
 import { statusPill, struck } from './ProjectItem';
 import { QUOTE_STATUS_OPTIONS, StatusDialog } from './StatusDialog';
@@ -69,6 +70,8 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
     // the person to talk to at a company or an office: on this quote only, never printed
     contactName: '',
     contactPhone: '',
+    // a new quote carries the shop's signature when it has one; the tick takes it off
+    showSignature: !!user.businessSignature,
     projectTitle: fromProject?.title ?? '',
     referenceNo: '',
     eventDate: fromProject?.eventDate ?? '',
@@ -152,6 +155,7 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
           clientBranch: q.clientBranch ?? '',
           contactName: q.contactName ?? '',
           contactPhone: q.contactPhone ?? '',
+          showSignature: !!q.showSignature,
           projectTitle: q.projectTitle,
           referenceNo: q.referenceNo ?? '',
           // the event date of a job's quote is the job's (an older quote can be behind until it is next saved)
@@ -806,6 +810,7 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
                   {dueDate ? `ครบกำหนดชำระ ${dueDate.toLocaleDateString('th-TH')} (${quoteData.creditDays} วันหลังวันจัดงาน)` : 'ใส่วันที่จัดงาน ระบบจะคิดวันครบกำหนดชำระให้'}
                 </p>
               )}
+              <SignatureTick has={!!user.businessSignature} checked={quoteData.showSignature} onChange={(showSignature) => setQuoteData({ ...quoteData, showSignature })} />
             </div></fieldset>
           </div>
         </div>

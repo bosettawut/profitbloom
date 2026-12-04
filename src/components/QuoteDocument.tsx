@@ -1,6 +1,6 @@
 import React, { forwardRef, useEffect, useRef, useState } from 'react';
 import type { User } from '../lib/api';
-import { brandLogo, brandName } from '../lib/brand';
+import { brandLogo, brandName, brandSignature } from '../lib/brand';
 import { lineAmount, quoteTotals, type Rounding, type VatMode } from '../../shared/quote-math.js';
 
 export interface QuoteDocData {
@@ -26,6 +26,8 @@ export interface QuoteDocData {
   whtRate?: number;
   vatMode: VatMode;
   rounding?: Rounding;
+  /** the shop's signature goes over the line of whoever offers the price (or takes the money) */
+  showSignature?: boolean;
   items: Array<{ description: string; quantity: number; unit?: string; unitPrice: number; roundUp?: boolean; details?: string[] }>;
 }
 
@@ -215,11 +217,19 @@ export const QuoteDocument = forwardRef<HTMLDivElement, QuoteDocumentProps>(func
         </table>
       </div>
 
-      {/* Signatures */}
+      {/* Signatures: the shop's own, when ticked, sits over its line (rising into the space above it); the customer's is left to sign */}
       <div className="grid grid-cols-2 gap-16 text-center" style={{ marginTop: 88 }}>
-        {(receipt ? ['ผู้รับเงิน', 'ผู้จ่ายเงิน / ลูกค้า'] : ['ผู้เสนอราคา', 'ผู้อนุมัติ / ลูกค้า']).map((role) => (
+        {(receipt ? ['ผู้รับเงิน', 'ผู้จ่ายเงิน / ลูกค้า'] : ['ผู้เสนอราคา', 'ผู้อนุมัติ / ลูกค้า']).map((role, i) => (
           <div key={role}>
-            <div style={{ borderBottom: '1px solid #BDB8CC', height: 40 }} />
+            <div style={{ borderBottom: '1px solid #BDB8CC', height: 40, position: 'relative' }}>
+              {i === 0 && quote.showSignature && brandSignature(user) && (
+                <img
+                  src={brandSignature(user)}
+                  alt="ลายเซ็น"
+                  style={{ position: 'absolute', left: '50%', bottom: 4, transform: 'translateX(-50%)', maxWidth: 220, maxHeight: 76, objectFit: 'contain' }}
+                />
+              )}
+            </div>
             <p className="mt-2" style={{ fontWeight: 600 }}>{role}</p>
             <p className="text-[#5B566D] mt-1">วันที่ ......./......./.......</p>
           </div>

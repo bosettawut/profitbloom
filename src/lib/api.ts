@@ -19,6 +19,8 @@ export interface User {
   businessTaxId: string;
   /** data URL of the shop logo, empty when not set */
   businessLogo: string;
+  /** the shop's signature, printed on the quotes and receipts ticked for it ('' = none) */
+  businessSignature: string;
   /** ProfitBloom subscription plan (same plans as the public website) */
   plan: 'trial' | 'starter' | 'pro';
   /** ISO date the free trial ends, for shops that signed up on the trial */
@@ -203,6 +205,8 @@ export interface Quote {
   /** the person to talk to at a company or an office, and their number: for the shop's own use, never printed */
   contactName: string;
   contactPhone: string;
+  /** the shop's signature is printed on it */
+  showSignature: boolean;
   projectTitle: string;
   /** the customer's own reference, such as a purchase order number */
   referenceNo: string;
@@ -276,6 +280,8 @@ export interface Receipt {
   clientAddress: string;
   clientTaxId: string;
   clientBranch: string;
+  /** the shop's signature is printed on it (it starts as its quote had it) */
+  showSignature: boolean;
   projectTitle: string;
   referenceNo: string;
   eventDate: string;
@@ -431,6 +437,8 @@ export const api = {
   forgotPassword: (email: string) => request<{ ok: true }>('POST', '/auth/forgot', { email }),
   resetCheck: (token: string) => request<{ valid: boolean }>('POST', '/auth/reset/check', { token }),
   resetPassword: (token: string, password: string) => request<{ user: User }>('POST', '/auth/reset', { token, password }),
+  /** whether the shop's signature is printed on a receipt */
+  setReceiptSignature: (id: string, showSignature: boolean) => request<Receipt>('PUT', `/receipts/${id}/signature`, { showSignature }),
   updateAccount: (body: Partial<Omit<User, 'id' | 'email' | 'plan' | 'role' | 'trialEndsAt'>> & { name: string; currentPassword?: string; newPassword?: string }) => request<{ user: User }>('PUT', '/account', body),
 
   dashboard: (range: '6' | '12' | 'year') => request<Dashboard>('GET', `/dashboard?range=${range}`),
