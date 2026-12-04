@@ -398,16 +398,27 @@ export function CostsStage({ draft, patch, rules, h, lessons, nameHints }: Props
         </button>
       </div>
 
-      {/* the cost of every heading together, on a card of its own in the menu's dark purple */}
-      <div role="note" aria-label="ต้นทุนรวมทุกหัวข้อ" className="relative overflow-hidden rounded-[24px] p-5 md:p-6 text-white bg-gradient-to-br from-[#7C4DDB] to-[#35235e] shadow-[0_1px_2px_rgba(53,35,94,0.2),0_6px_16px_-6px_rgba(103,58,183,0.45)] flex flex-wrap items-center justify-between gap-3">
+      {/* the job's price at a glance, on a card of its own in the menu's dark purple: the selling price big,
+          its cost, profit and deposit beside it (under it below 1024px), above the conditions so a phone sees it first */}
+      <section aria-label="สรุปราคา" className="relative overflow-hidden rounded-[24px] p-5 md:px-7 md:py-6 text-white bg-gradient-to-br from-[#7C4DDB] to-[#35235e] shadow-[0_1px_2px_rgba(53,35,94,0.2),0_6px_16px_-6px_rgba(103,58,183,0.45)] flex flex-col lg:flex-row lg:flex-wrap lg:items-end lg:justify-between gap-4 lg:gap-x-8">
         <div className="min-w-0">
-          <p className="text-base font-bold">ต้นทุนรวมทุกหัวข้อ</p>
-          <p className="text-xs text-white/70 mt-0.5">
-            {groups.length} หัวข้อ · {items.filter((i) => i.name.trim() || i.quantity * i.price > 0).length} รายการ
-          </p>
+          {/* text-white on each line: the base styles colour a <p> dark unless it says otherwise */}
+          <p className="text-base font-bold text-white">ราคาเสนอขาย</p>
+          <p className="text-3xl md:text-[2.125rem] font-bold text-white tracking-tight leading-tight mt-0.5 [overflow-wrap:anywhere]">฿{fmt(h.price)}</p>
         </div>
-        <p className="text-2xl md:text-[1.75rem] font-bold tracking-tight">฿{fmt(h.cost)}</p>
-      </div>
+        <dl className="m-0 grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] lg:flex lg:flex-wrap gap-3 lg:gap-x-8 pt-3.5 lg:pt-0 border-t border-white/20 lg:border-0">
+          {[
+            ['ต้นทุนรวม', `฿${fmt(h.cost)}`, ''],
+            ['กำไร', `${h.profit < 0 ? '−' : ''}฿${fmt(Math.abs(h.profit))}`, h.profit < 0 ? 'text-rose-300' : 'text-emerald-300'],
+            ...(draft.depositPct > 0 ? [[`มัดจำ (${draft.depositPct}%)`, `฿${fmt(h.deposit)}`, '']] : []),
+          ].map(([label, value, tone]) => (
+            <div key={label} className="min-w-0 lg:min-w-[7.5rem]">
+              <dt className="text-xs text-white/70">{label}</dt>
+              <dd className={`m-0 mt-0.5 text-base md:text-xl font-bold [overflow-wrap:anywhere] ${tone}`}>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
 
       <div className="grid lg:grid-cols-2 gap-5">
         {/* Conditions */}
@@ -487,14 +498,7 @@ export function CostsStage({ draft, patch, rules, h, lessons, nameHints }: Props
               <input className={input} type="number" min="0" max="100" inputMode="decimal" value={draft.depositPct} onChange={(e) => patch({ depositPct: num(e.target.value) })} />
             </div>
           </div>
-          <div className="mt-5 pt-4 border-t border-line space-y-1.5 text-sm">
-            <div className="flex justify-between"><span className="text-ink-muted">ต้นทุนรวม</span><span className="text-ink">฿{fmt(h.cost)}</span></div>
-            <div className="flex justify-between"><span className="text-ink-muted">กำไร</span><span className={`font-medium ${h.profit < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>{h.profit < 0 ? '−' : ''}฿{fmt(Math.abs(h.profit))}</span></div>
-            <div className="flex justify-between text-base"><span className="font-semibold text-ink">ราคาเสนอขาย</span><span className="font-semibold text-ink">฿{fmt(h.price)}</span></div>
-            {draft.depositPct > 0 && (
-              <div className="flex justify-between"><span className="text-ink-muted">มัดจำ ({draft.depositPct}%)</span><span className="text-ink">฿{fmt(h.deposit)}</span></div>
-            )}
-          </div>
+          {/* the cost, profit, selling price and deposit these make are on the purple card above */}
         </div>
       </div>
 
