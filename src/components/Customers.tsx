@@ -344,8 +344,9 @@ export function CustomerPage({ customerId, onBack, onGone, onOpenProject, onOpen
 
   return (
     <div className="p-5 md:p-10 pb-28 md:pb-10">
-      <button onClick={onBack} className="flex items-center gap-2 text-sm text-ink-muted hover:text-ink mb-4">
-        <ArrowLeft className="w-4 h-4" /> ลูกค้าทั้งหมด
+      {/* the way back to the list: the same light purple pill as "← โปรเจ็กต์ทั้งหมด" on a project's page */}
+      <button onClick={onBack} className="inline-flex items-center gap-2 rounded-full bg-[#EDE7F6] text-[#5E35B1] ring-1 ring-inset ring-[#C4B5FD] hover:bg-[#E3DAF3] hover:text-[#4527A0] pl-3.5 pr-[1.125rem] py-[0.5625rem] text-base font-medium mb-4 transition-colors">
+        <ArrowLeft className="w-5 h-5" /> ลูกค้าทั้งหมด
       </button>
 
       {/* Header */}
