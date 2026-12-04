@@ -598,7 +598,6 @@ app.delete('/api/customers/:id', route(async (req) => {
 const PROJECT_STATUS = {
   draft: 'ร่าง',
   quote_created: 'สร้างใบเสนอราคาแล้ว',
-  pending: 'รอการอนุมัติ',
   approved: 'อนุมัติแล้ว',
   // the customer turned the quote down: the job's prices are changed and the same quote sent again
   rejected: 'ลูกค้าปฏิเสธ',
@@ -606,7 +605,7 @@ const PROJECT_STATUS = {
   cancelled: 'ยกเลิก',
 };
 /** statuses that describe a job's quote, so a job without one cannot have them */
-const QUOTE_STAGE = ['quote_created', 'pending', 'rejected'];
+const QUOTE_STAGE = ['quote_created', 'rejected'];
 
 /**
  * Why a job cannot be put in `next` (null when it can). A job whose quote has a receipt in force stays finished until
@@ -955,10 +954,10 @@ app.delete('/api/projects/:id', route(async (req) => {
 
 // ---------- quotes ----------
 
-const QUOTE_STATUS = { draft: 'ร่าง', sent: 'ส่งแล้ว', approved: 'อนุมัติแล้ว', rejected: 'ปฏิเสธ', cancelled: 'ยกเลิก', expired: 'หมดอายุ' };
+const QUOTE_STATUS = { draft: 'ร่าง', approved: 'อนุมัติแล้ว', rejected: 'ปฏิเสธ', cancelled: 'ยกเลิก', expired: 'หมดอายุ' };
 // a job and its quote keep the same status, both ways; a job that is finished leaves its quote as approved
-const QUOTE_TO_PROJECT_STATUS = { draft: 'quote_created', sent: 'pending', approved: 'approved', rejected: 'rejected', cancelled: 'cancelled' };
-const PROJECT_TO_QUOTE_STATUS = { quote_created: 'draft', pending: 'sent', approved: 'approved', rejected: 'rejected', cancelled: 'cancelled' };
+const QUOTE_TO_PROJECT_STATUS = { draft: 'quote_created', approved: 'approved', rejected: 'rejected', cancelled: 'cancelled' };
+const PROJECT_TO_QUOTE_STATUS = { quote_created: 'draft', approved: 'approved', rejected: 'rejected', cancelled: 'cancelled' };
 
 async function serializeQuote(q, { withJob = false } = {}) {
   const items = await db.prepare('SELECT * FROM quote_items WHERE quote_id = ? ORDER BY sort, id').all(q.id);
@@ -993,7 +992,7 @@ async function serializeQuote(q, { withJob = false } = {}) {
   const rounding = ROUNDINGS.includes(q.rounding) ? q.rounding : 'baht';
   const totals = quoteTotals({ items: lines, discountRate: q.discount_rate, taxRate: q.tax_rate, vatMode: q.vat_mode, rounding, whtRate: q.wht_rate });
   const today = new Date().toISOString().slice(0, 10);
-  const status = ['draft', 'sent'].includes(q.status) && q.valid_until && q.valid_until < today ? 'expired' : q.status;
+  const status = q.status === 'draft' && q.valid_until && q.valid_until < today ? 'expired' : q.status;
   return {
     id: String(q.id),
     code: q.code,
@@ -1143,8 +1142,8 @@ async function inStepWithJob(quote, fresh) {
   return quote.discount_rate === 0 && sameLines(stored.map((i) => ({ description: i.description, quantity: i.quantity, unit: i.unit, unitPrice: i.unit_price, roundUp: !!i.round_up })), fresh.lines);
 }
 
-/** the customer has this quote in hand (or has agreed to it), so it is not changed without the shop saying so */
-const QUOTE_IS_OUT = ['sent', 'approved'];
+/** the customer has agreed to this quote, so it is not changed without the shop saying so */
+const QUOTE_IS_OUT = ['approved'];
 
 /** what a quote's lines come to after its discount, before VAT: the price a job made from it takes */
 async function quotePrice(quote) {
@@ -1170,7 +1169,7 @@ async function syncJobQuote(quote, { changes = [], lines = false, customerId = n
   if (paid) throw new HttpError(400, `ใบเสนอราคา ${quote.code} ออกใบเสร็จ ${paid.code} แล้ว การแก้นี้จะเปลี่ยนใบเสนอราคา (ราคา รายการ ข้อมูลลูกค้า ชื่องาน หรือวันจัดงาน) จึงบันทึกไม่ได้ ถ้าจะแก้ ให้ยกเลิกใบเสร็จก่อน`);
   if (QUOTE_IS_OUT.includes(quote.status) && !confirmed) {
     const price = await quotePrice(quote);
-    const err = new HttpError(409, `ใบเสนอราคา ${quote.code} ${quote.status === 'approved' ? 'ลูกค้าอนุมัติแล้ว' : 'ส่งให้ลูกค้าแล้ว'} การแก้นี้จะเปลี่ยนใบเสนอราคาตามโปรเจ็กต์ ยืนยันก่อนบันทึก`);
+    const err = new HttpError(409, `ใบเสนอราคา ${quote.code} ลูกค้าอนุมัติแล้ว การแก้นี้จะเปลี่ยนใบเสนอราคาตามโปรเจ็กต์ ยืนยันก่อนบันทึก`);
     err.data = {
       code: 'quote_change',
       quote: {
@@ -1364,7 +1363,7 @@ app.post('/api/quotes', route(async (req, res) => {
     if (follows) await applyLineDetails(Number(lastInsertRowid), d.project_id, req.body.lineDetails);
     if (job) jobUpdated = (await syncJobFromQuote(job, lastInsertRowid, null, d, customerId)).changed;
     await syncProjectStatus(req.user.id, lastInsertRowid, d.project_id, status);
-    await logActivity(req.user.id, 'quote_created', `ใบเสนอราคาใหม่ ${code}`, status === 'sent' ? 'ส่งแล้ว' : 'สร้างแล้ว');
+    await logActivity(req.user.id, 'quote_created', `ใบเสนอราคาใหม่ ${code}`, 'สร้างแล้ว');
     return await getQuote(req.user.id, lastInsertRowid);
   });
   res.status(201);

@@ -28,7 +28,7 @@ export function useQuoteChangePrompt() {
     <div className="fixed inset-0 z-50 bg-[#221A33]/40 backdrop-blur-[2px] flex items-center justify-center p-4" onClick={() => answer.current(false)}>
       <div role="dialog" aria-modal="true" aria-label="ยืนยันการแก้ใบเสนอราคา" className="bg-white rounded-[24px] shadow-soft-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6" onClick={(e) => e.stopPropagation()}>
         <h3 className="text-lg font-semibold text-ink mb-1">
-          ใบเสนอราคา {open.code} {open.status === 'approved' ? 'ลูกค้าอนุมัติแล้ว' : 'ส่งให้ลูกค้าแล้ว'}
+          ใบเสนอราคา {open.code} ลูกค้าอนุมัติแล้ว
         </h3>
         <p className="text-sm text-ink-muted mb-4">
           {open.from === 'job' ? 'ถ้าบันทึกการแก้ไขนี้ ใบเสนอราคาจะเปลี่ยนตามโปรเจ็กต์ทันที จะแก้จริงหรือไม่' : 'รายการและราคาในใบนี้จะเปลี่ยนตามโปรเจ็กต์ทันที จะอัปเดตจริงหรือไม่'}

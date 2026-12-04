@@ -80,7 +80,7 @@ function plan() {
         // jobs already held are mostly done; those still to come are spread over every step before that
         const status = past
           ? roll < 0.8 ? 'completed' : roll < 0.92 ? 'cancelled' : 'approved'
-          : roll < 0.35 ? 'approved' : roll < 0.55 ? 'pending' : roll < 0.75 ? 'quote_created' : roll < 0.92 ? 'draft' : 'cancelled';
+          : roll < 0.35 ? 'approved' : roll < 0.75 ? 'quote_created' : roll < 0.92 ? 'draft' : 'cancelled';
         const count = (counters[`${prefix}-${year}`] = (counters[`${prefix}-${year}`] || 0) + 1);
         const cost = Math.round(between(lo, hi) / 500) * 500;
         jobs.push({

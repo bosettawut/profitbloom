@@ -559,6 +559,14 @@ const MIGRATIONS = [
   ALTER TABLE quotes ADD COLUMN contact_name TEXT NOT NULL DEFAULT '';
   ALTER TABLE quotes ADD COLUMN contact_phone TEXT NOT NULL DEFAULT '';
   `,
+
+  // 23 — no "ส่งแล้ว" for quotes and no "รอการอนุมัติ" for jobs any more (the shop sends quotes itself): a sent quote
+  //      is a draft again, and a job waiting on its quote is "สร้างใบเสนอราคาแล้ว" (or a draft, if it has no quote)
+  `
+  UPDATE quotes SET status = 'draft' WHERE status = 'sent';
+  UPDATE projects p SET status = CASE WHEN EXISTS (SELECT 1 FROM quotes q WHERE q.project_id = p.id) THEN 'quote_created' ELSE 'draft' END
+   WHERE p.status = 'pending';
+  `,
 ];
 
 async function schemaVersion(q) {

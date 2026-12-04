@@ -1,5 +1,5 @@
 import React from 'react';
-import { Ban, Check, CircleCheck, Clock, FileText, Flag, PencilLine, Send, ThumbsDown, X, type LucideIcon } from 'lucide-react';
+import { Ban, Check, CircleCheck, FileText, Flag, PencilLine, ThumbsDown, X, type LucideIcon } from 'lucide-react';
 import type { Project, ProjectStatus, QuoteStatus } from '../lib/api';
 import { statusPill } from './ProjectItem';
 
@@ -12,8 +12,7 @@ export interface StatusOption<T extends string = string> {
 
 export const PROJECT_STATUS_OPTIONS: StatusOption<ProjectStatus>[] = [
   { id: 'draft', name: 'ร่าง', description: 'ยังเตรียมงานอยู่ ยังไม่ได้ส่งราคา', icon: PencilLine },
-  { id: 'quote_created', name: 'สร้างใบเสนอราคาแล้ว', description: 'มีใบเสนอราคาแล้ว พร้อมส่งให้ลูกค้า', icon: FileText },
-  { id: 'pending', name: 'รอการอนุมัติ', description: 'ส่งใบเสนอราคาแล้ว รอลูกค้าตอบกลับ', icon: Clock },
+  { id: 'quote_created', name: 'สร้างใบเสนอราคาแล้ว', description: 'มีใบเสนอราคาแล้ว รอลูกค้าตอบกลับ', icon: FileText },
   { id: 'approved', name: 'อนุมัติแล้ว', description: 'ลูกค้าตกลงแล้ว เริ่มทำงานได้', icon: CircleCheck },
   { id: 'rejected', name: 'ลูกค้าปฏิเสธ', description: 'ลูกค้าไม่ตกลงราคา แก้ราคาที่โปรเจ็กต์แล้วส่งใบเสนอราคาใหม่', icon: ThumbsDown },
   { id: 'completed', name: 'เสร็จสิ้น', description: 'ออกใบเสร็จแล้ว ปิดงาน (เป็นเองเมื่อออกใบเสร็จ)', icon: Flag },
@@ -21,14 +20,13 @@ export const PROJECT_STATUS_OPTIONS: StatusOption<ProjectStatus>[] = [
 ];
 
 export const QUOTE_STATUS_OPTIONS: StatusOption<QuoteStatus>[] = [
-  { id: 'draft', name: 'ร่าง', description: 'ยังไม่ได้ส่งให้ลูกค้า', icon: PencilLine },
-  { id: 'sent', name: 'ส่งแล้ว', description: 'ส่งให้ลูกค้าแล้ว รอลูกค้าตอบกลับ', icon: Send },
+  { id: 'draft', name: 'ร่าง', description: 'ยังไม่ได้คำตอบจากลูกค้า', icon: PencilLine },
   { id: 'approved', name: 'อนุมัติแล้ว', description: 'ลูกค้าตกลงราคาแล้ว', icon: CircleCheck },
   { id: 'rejected', name: 'ปฏิเสธ', description: 'ลูกค้าไม่ตกลงราคา แก้ราคาแล้วส่งใหม่ได้', icon: ThumbsDown },
   { id: 'cancelled', name: 'ยกเลิก', description: 'ไม่ทำงานนี้แล้ว', icon: Ban },
 ];
 
-const QUOTE_STAGE: ProjectStatus[] = ['quote_created', 'pending', 'rejected'];
+const QUOTE_STAGE: ProjectStatus[] = ['quote_created', 'rejected'];
 
 /**
  * Why a job cannot be put in a status (null when it can), as the server decides it: a job with a receipt stays

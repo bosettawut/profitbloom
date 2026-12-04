@@ -13,10 +13,7 @@ interface ProjectItemProps {
 export const statusPill = (status: string) => {
   switch (status) {
     case 'quote_created':
-    case 'sent':
       return 'bg-sky-50 text-sky-700';
-    case 'pending':
-      return 'bg-amber-50 text-amber-700';
     case 'approved':
       return 'bg-emerald-50 text-emerald-700';
     case 'completed':
