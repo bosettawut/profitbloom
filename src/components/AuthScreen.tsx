@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { LogIn, Mail, UserPlus, Loader2 } from 'lucide-react';
-import logoImage from 'figma:asset/21baad6507e62ba97c53b4e96400cc78fb54fe4c.png';
+import { APP_LOGO } from '../lib/brand';
 import { api, User } from '../lib/api';
 
 export type AuthMode = 'login' | 'register' | 'forgot';
@@ -53,7 +53,7 @@ export function AuthScreen({ onAuthenticated, initialMode = 'login', onModeChang
     <div className="relative min-h-screen flex items-center justify-center bg-canvas p-4">
       <div className="w-full max-w-sm pb-sheet p-7 md:p-9">
         <div className="flex flex-col items-center text-center mb-7">
-          <img src={logoImage} alt="" className="w-14 h-14 object-contain mb-4" />
+          <img src={APP_LOGO} alt="" className="w-14 h-14 object-contain mb-4" />
           <h1 className="text-xl font-semibold text-ink tracking-tight">
             {mode === 'login' ? 'เข้าสู่ ProfitBloom' : mode === 'register' ? 'สร้างบัญชี ProfitBloom' : 'ลืมรหัสผ่าน'}
           </h1>
