@@ -1558,7 +1558,10 @@ async function serializeReceipt(r) {
     paidDateText: thaiDate(r.paid_date),
     paymentMethod: r.payment_method,
     paymentMethodText: PAYMENT_METHODS[r.payment_method] || r.payment_method,
-    createdDate: thaiDate(r.created_at),
+    /** the day it was issued, printed on it: the day it was made unless the shop changed it */
+    issueDate: r.issue_date || thaiDay(r.created_at),
+    /** that date as printed and shown */
+    createdDate: thaiDate(r.issue_date || thaiDay(r.created_at)),
     createdAt: r.created_at,
     cancelledDate: thaiDate(r.cancelled_at),
     itemCount: items.length,
@@ -1603,11 +1606,11 @@ export async function issueReceipt(userId, quote, { paidDate: askedDate, payment
     const code = await nextCode('receipts', userId, 'RE');
     const { lastInsertRowid } = await db
       .prepare(`INSERT INTO receipts (user_id, code, quote_id, project_id, customer_id, quote_code, client_name, client_phone, client_email, client_address, client_tax_id, client_branch,
-                  project_title, reference_no, event_date, notes, tax_rate, discount_rate, wht_rate, vat_mode, rounding, paid_date, payment_method, show_signature)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
+                  project_title, reference_no, event_date, notes, tax_rate, discount_rate, wht_rate, vat_mode, rounding, paid_date, payment_method, show_signature, issue_date)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
       .run(userId, code, quote.id, quote.project_id, quote.customer_id, quote.code, quote.client_name, quote.client_phone, quote.client_email, quote.client_address, quote.client_tax_id, quote.client_branch,
         quote.project_title, quote.reference_no, quote.event_date, quote.notes, quote.tax_rate, quote.discount_rate, quote.wht_rate, quote.vat_mode, ROUNDINGS.includes(quote.rounding) ? quote.rounding : 'baht', paidDate, method,
-        quote.show_signature ? 1 : 0);
+        quote.show_signature ? 1 : 0, bangkokToday());
     const receiptId = Number(lastInsertRowid);
     const ins = db.prepare('INSERT INTO receipt_items (receipt_id, description, quantity, unit, unit_price, round_up, sort) VALUES (?, ?, ?, ?, ?, ?, ?)');
     for (const [idx, i] of items.entries()) await ins.run(receiptId, i.description, i.quantity, i.unit ?? '', i.unit_price, i.round_up ? 1 : 0, idx);
@@ -1634,7 +1637,27 @@ export async function amountOfQuote(q) {
  * Cancels a receipt. It stays, with its number, marked cancelled. Its quote is cancelled with it and leaves its job,
  * which goes back to the draft (or the status of another quote it has), ready for a new quote.
  */
-/** whether the shop's signature is printed on a receipt: the one thing about it that can still change */
+/**
+ * A receipt's dates: the day the money came in (it counts in the reports on that day) and the day it was issued (printed
+ * on it). Either or both; a cancelled receipt keeps its dates.
+ */
+app.put('/api/receipts/:id/dates', route(async (req) => {
+  const r = await getReceipt(req.user.id, req.params.id);
+  if (r.status === 'cancelled') throw new HttpError(400, `ใบเสร็จ ${r.code} ถูกยกเลิกแล้ว แก้วันที่ไม่ได้`);
+  const changes = [];
+  for (const [field, column] of [['paidDate', 'paid_date'], ['issueDate', 'issue_date']]) {
+    if (!(field in req.body)) continue;
+    const value = date(req.body[field]);
+    if (!value) throw new HttpError(400, 'วันที่ไม่ถูกต้อง');
+    changes.push([column, value]);
+  }
+  if (changes.length) {
+    await db.prepare(`UPDATE receipts SET ${changes.map(([c]) => `${c} = ?`).join(', ')}, updated_at = ${NOW} WHERE id = ?`).run(...changes.map(([, v]) => v), r.id);
+  }
+  return serializeReceipt(await getReceipt(req.user.id, r.id));
+}));
+
+/** whether the shop's signature is printed on a receipt */
 app.put('/api/receipts/:id/signature', route(async (req) => {
   const r = await getReceipt(req.user.id, req.params.id);
   await db.prepare(`UPDATE receipts SET show_signature = ?, updated_at = ${NOW} WHERE id = ?`).run(req.body.showSignature ? 1 : 0, r.id);

@@ -1107,6 +1107,37 @@ ok('limit ติดลบ ไม่ error', r.status === 200, r.status);
   await A.call('DELETE', `/quotes/${q.id}`);
   await A.call('DELETE', `/quotes/${dated.id}`);
 }
+// --- a receipt's dates: the day the money came in and the day it was issued, changed on its page
+{
+  const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+  const thai = (iso) => new Date(iso).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
+  const job = (await A.call('POST', '/projects', { title: 'งานวันที่ใบเสร็จ', projectType: 'อื่นๆ', profitMargin: 50, costItems: [{ name: 'ดอกไม้', quantity: 1, price: 1000 }] })).data;
+  const q = (await A.call('POST', '/quotes', { projectId: job.id, clientName: 'คุณวันที่ใบเสร็จ', projectTitle: job.title })).data;
+  await A.call('PUT', `/quotes/${q.id}`, { status: 'approved' });
+  let rc = (await A.call('POST', `/quotes/${q.id}/receipt`, { paidDate: '2031-03-10', paymentMethod: 'cash' })).data;
+  ok('ใบเสร็จใหม่: วันที่ออก = วันนี้ (เวลาไทย) วันที่รับเงินตามที่ใส่', rc.issueDate === today && rc.createdDate === thai(today) && rc.paidDate === '2031-03-10', JSON.stringify([rc.issueDate, rc.createdDate, rc.paidDate]));
+  r = await A.call('PUT', `/receipts/${rc.id}/dates`, { paidDate: '2031-04-02' });
+  ok('แก้วันที่รับเงินได้ วันที่ออกคงเดิม', r.status === 200 && r.data.paidDate === '2031-04-02' && r.data.paidDateText === thai('2031-04-02') && r.data.issueDate === today, JSON.stringify([r.data.paidDate, r.data.issueDate]));
+  r = await A.call('PUT', `/receipts/${rc.id}/dates`, { issueDate: '2031-04-03' });
+  ok('แก้วันที่ออกได้ → วันที่ที่พิมพ์เปลี่ยนตาม วันที่รับเงินคงเดิม', r.status === 200 && r.data.issueDate === '2031-04-03' && r.data.createdDate === thai('2031-04-03') && r.data.paidDate === '2031-04-02', JSON.stringify([r.data.issueDate, r.data.createdDate]));
+  r = await A.call('PUT', `/receipts/${rc.id}/dates`, { paidDate: '2031-05-01', issueDate: '2031-05-02' });
+  ok('แก้ทั้งสองพร้อมกันได้ และยอดเงินไม่เปลี่ยน', r.status === 200 && r.data.paidDate === '2031-05-01' && r.data.issueDate === '2031-05-02' && r.data.totalAmount === rc.totalAmount && r.data.status === 'issued', JSON.stringify([r.data.paidDate, r.data.issueDate, r.data.totalAmount]));
+  r = await A.call('PUT', `/receipts/${rc.id}/dates`, { paidDate: 'ไม่ใช่วันที่' });
+  ok('วันที่ผิดรูปแบบ → ปฏิเสธ ไม่มีอะไรเปลี่ยน', r.status === 400 && (await A.call('GET', `/receipts/${rc.id}`)).data.paidDate === '2031-05-01', JSON.stringify(r.data));
+  r = await A.call('PUT', `/receipts/${rc.id}/dates`, { issueDate: '' });
+  ok('วันที่ว่าง → ปฏิเสธ', r.status === 400 && (await A.call('GET', `/receipts/${rc.id}`)).data.issueDate === '2031-05-02');
+  // the reports count it on the day the money came in
+  const may = (await A.call('GET', '/reports?from=2031-05-01&to=2031-05-31')).data;
+  const march = (await A.call('GET', '/reports?from=2031-03-01&to=2031-03-31')).data;
+  ok('รายงานนับใบเสร็จในวันที่รับเงินใหม่', may.sales.jobs.some((j) => j.date === '2031-05-01'), JSON.stringify(may.sales.jobs));
+  ok('และไม่นับในวันเดิมแล้ว', march.sales.jobs.length === 0, JSON.stringify(march.sales.jobs));
+  ok('ร้านอื่นแก้วันที่ใบเสร็จนี้ไม่ได้', (await B.call('PUT', `/receipts/${rc.id}/dates`, { paidDate: '2031-06-01' })).status === 404);
+  ok('ใบเสร็จที่ไม่มีอยู่ → 404', (await A.call('PUT', '/receipts/999999/dates', { paidDate: '2031-06-01' })).status === 404);
+  await A.call('POST', `/receipts/${rc.id}/cancel`);
+  r = await A.call('PUT', `/receipts/${rc.id}/dates`, { paidDate: '2031-06-01' });
+  ok('ใบเสร็จที่ยกเลิกแล้ว แก้วันที่ไม่ได้', r.status === 400 && r.data.error.includes('ยกเลิก') && (await A.call('GET', `/receipts/${rc.id}`)).data.paidDate === '2031-05-01', JSON.stringify(r.data));
+  await A.call('DELETE', `/projects/${job.id}`);
+}
 // --- the shop's signature: uploaded in Settings, printed on the quotes and receipts ticked for it
 {
   const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
@@ -1442,7 +1473,7 @@ ok('limit ติดลบ ไม่ error', r.status === 200, r.status);
   let q = r.data;
   ok('ใบที่ผูกกับงาน: รายละเอียดที่ส่งมาตอนสร้างอยู่บนบรรทัดของแต่ละหัวข้อ', r.status === 201 && q.followsProject && JSON.stringify(q.items.map((i) => i.details)) === JSON.stringify([['ดอกกุหลาบ 600 ดอก', 'โครงซุ้ม'], ['ทีมจัด × 3']]), JSON.stringify(q.items));
   r = await A.call('GET', `/quotes/${q.id}`);
-  ok('หน้าใบเสนอราคาได้รายการในหัวข้อมาให้กด "แสดงรายการ" (ชื่อ จำนวน หน่วย ไม่มีต้นทุน ไม่เอาแถวที่ไม่มีชื่อ)', JSON.stringify(r.data.items.map((i) => i.rows)) === JSON.stringify([['ดอกกุหลาบ 600 ดอก', 'โครงซุ้ม'], ['ทีมจัด × 3']]) && !JSON.stringify(r.data.items).includes('30') , JSON.stringify(r.data.items.map((i) => i.rows)));
+  ok('หน้าใบเสนอราคาได้รายการในหัวข้อมาให้กด "แสดงรายการ" (ชื่อ จำนวน หน่วย ไม่มีต้นทุน ไม่เอาแถวที่ไม่มีชื่อ)', JSON.stringify(r.data.items.map((i) => i.rows)) === JSON.stringify([['ดอกกุหลาบ 600 ดอก', 'โครงซุ้ม'], ['ทีมจัด × 3']]) && !JSON.stringify(r.data.items.map(({ id, groupId, ...said }) => said)).includes('30') , JSON.stringify(r.data.items.map((i) => i.rows)));
   job = (await A.call('GET', `/projects/${job.id}`)).data;
   ok('รายละเอียดที่ใส่ในใบ → ไปอยู่ที่หัวข้อของงานด้วย', JSON.stringify(job.costGroups.map((g) => g.quoteDetails)) === JSON.stringify([['ดอกกุหลาบ 600 ดอก', 'โครงซุ้ม'], ['ทีมจัด × 3']]), JSON.stringify(job.costGroups.map((g) => g.quoteDetails)));
 

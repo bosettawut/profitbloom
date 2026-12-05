@@ -298,6 +298,9 @@ export interface Receipt {
   paidDateText: string;
   paymentMethod: PaymentMethod;
   paymentMethodText: string;
+  /** the day it was issued (YYYY-MM-DD), printed on it: the day it was made unless the shop changed it */
+  issueDate: string;
+  /** that date as printed and shown */
   createdDate: string;
   /** UTC timestamp `YYYY-MM-DD HH:MM:SS` */
   createdAt: string;
@@ -440,6 +443,8 @@ export const api = {
   forgotPassword: (email: string) => request<{ ok: true }>('POST', '/auth/forgot', { email }),
   resetCheck: (token: string) => request<{ valid: boolean }>('POST', '/auth/reset/check', { token }),
   resetPassword: (token: string, password: string) => request<{ user: User }>('POST', '/auth/reset', { token, password }),
+  /** a receipt's dates: the day the money came in and the day it was issued (either or both) */
+  setReceiptDates: (id: string, dates: { paidDate?: string; issueDate?: string }) => request<Receipt>('PUT', `/receipts/${id}/dates`, dates),
   /** whether the shop's signature is printed on a receipt */
   setReceiptSignature: (id: string, showSignature: boolean) => request<Receipt>('PUT', `/receipts/${id}/signature`, { showSignature }),
   updateAccount: (body: Partial<Omit<User, 'id' | 'email' | 'plan' | 'role' | 'trialEndsAt'>> & { name: string; currentPassword?: string; newPassword?: string }) => request<{ user: User }>('PUT', '/account', body),

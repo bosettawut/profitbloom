@@ -5,6 +5,7 @@ import { api, baht, type Receipt, type User } from '../lib/api';
 import { downloadPdf, printPages } from '../lib/pdf';
 import { IconAction } from './IconAction';
 import { SignatureTick } from './SignatureTick';
+import { DateField, thaiShortDate } from './DateField';
 import { FitToWidth, QuoteDocument, type QuoteDocData, type ReceiptDocInfo } from './QuoteDocument';
 import { statusPill, struck } from './ProjectItem';
 
@@ -102,6 +103,23 @@ export function ReceiptPage({ receiptId, user, onClose, onOpenQuote, onOpenProje
     }
   };
 
+  /**
+   * A date picked is saved at once (a receipt has nothing else to save): shown at once, put back if the save fails.
+   * The day the money came in moves the receipt in the reports; the issue date is the one printed on it.
+   */
+  const setDate = async (field: 'paidDate' | 'issueDate', value: string) => {
+    if (!value || value === receipt[field]) return;
+    const before = receipt;
+    setReceipt(field === 'paidDate' ? { ...receipt, paidDate: value, paidDateText: thaiShortDate(value) } : { ...receipt, issueDate: value, createdDate: thaiShortDate(value) });
+    try {
+      setReceipt(await api.setReceiptDates(receipt.id, { [field]: value }));
+      flash(field === 'paidDate' ? `บันทึกวันที่รับเงินเป็น ${thaiShortDate(value)} แล้ว` : `บันทึกวันที่ออกเป็น ${thaiShortDate(value)} แล้ว`);
+    } catch (err) {
+      setReceipt(before);
+      flash((err as Error).message);
+    }
+  };
+
   /** the signature is ticked on or off straight away (a receipt has nothing else to save): shown at once, put back if the save fails */
   const setSignature = async (showSignature: boolean) => {
     const before = receipt;
@@ -128,6 +146,12 @@ export function ReceiptPage({ receiptId, user, onClose, onOpenQuote, onOpenProje
     }
   };
 
+  const dateRow = (label: string, value: string, onChange: (v: string) => void) => (
+    <div className="grid grid-cols-[8.5rem_minmax(0,1fr)] items-center gap-3">
+      <label className="text-sm font-medium text-ink">{label}</label>
+      <DateField label={label} className="pb-input-sm" value={value} onChange={onChange} />
+    </div>
+  );
   const row = (label: string, value: string) => (
     <div className="grid grid-cols-[8.5rem_minmax(0,1fr)] items-center gap-3">
       <span className="text-sm font-medium text-ink">{label}</span>
@@ -207,9 +231,10 @@ export function ReceiptPage({ receiptId, user, onClose, onOpenQuote, onOpenProje
             <p className="text-sm font-medium text-ink">{receipt.withholding > 0 ? 'ยอดรับชำระ (หลังหัก ณ ที่จ่าย)' : 'ยอดรับชำระ'}</p>
             <p className={`text-3xl md:text-4xl font-semibold text-[#673AB7] tracking-tight mt-1 mb-4 break-words ${struck(receipt.status)}`}>{money(receipt.payableAmount)}</p>
             <div className="space-y-1">
-              {row('วันที่รับเงิน', receipt.paidDateText)}
+              {/* the dates can be changed (saved as picked) until the receipt is cancelled */}
+              {cancelled ? row('วันที่รับเงิน', receipt.paidDateText) : dateRow('วันที่รับเงิน', receipt.paidDate, (v) => setDate('paidDate', v))}
               {row('วิธีรับเงิน', receipt.paymentMethodText)}
-              {row('วันที่ออก', receipt.createdDate)}
+              {cancelled ? row('วันที่ออก', receipt.createdDate) : dateRow('วันที่ออก', receipt.issueDate, (v) => setDate('issueDate', v))}
               <SignatureTick has={!!user.businessSignature} checked={receipt.showSignature} onChange={setSignature} />
             </div>
           </div>
