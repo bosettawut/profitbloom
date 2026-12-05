@@ -575,6 +575,13 @@ const MIGRATIONS = [
   ALTER TABLE quotes ADD COLUMN show_signature INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE receipts ADD COLUMN show_signature INTEGER NOT NULL DEFAULT 0;
   `,
+
+  // 25 — a quote's own date (YYYY-MM-DD), printed on it and shown in the lists: the day it was made (in Thai time)
+  //      unless the shop changes it
+  `
+  ALTER TABLE quotes ADD COLUMN quote_date TEXT;
+  UPDATE quotes SET quote_date = to_char((created_at::timestamp AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Bangkok', 'YYYY-MM-DD');
+  `,
 ];
 
 async function schemaVersion(q) {

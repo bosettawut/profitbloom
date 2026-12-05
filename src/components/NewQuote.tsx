@@ -49,6 +49,8 @@ interface NewQuoteProps {
 }
 
 const isoDate = (d: Date) => d.toISOString().slice(0, 10);
+/** a day as YYYY-MM-DD in the browser's own time (the shop's day, not UTC's) */
+const localIsoDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenProjectCosts, onOpenProject, onProjectChanged, onOpenReceipt, onDone }: NewQuoteProps) {
   const [savedId, setSavedId] = useState<string | null>(quoteId);
@@ -56,7 +58,6 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
   const [status, setStatus] = useState<QuoteStatus>('draft');
   const [projectId, setProjectId] = useState<string | null>(fromProject?.id ?? null);
   const [customerId, setCustomerId] = useState<string | null>(fromProject?.customerId ?? null);
-  const [createdDate, setCreatedDate] = useState(new Date().toLocaleDateString('th-TH'));
   const [loading, setLoading] = useState(!!quoteId);
   const [saving, setSaving] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
@@ -70,6 +71,8 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
     // the person to talk to at a company or an office: on this quote only, never printed
     contactName: '',
     contactPhone: '',
+    // the quote's own date, printed on it: today, unless the shop changes it
+    quoteDate: localIsoDate(new Date()),
     // a new quote carries the shop's signature when it has one; the tick takes it off
     showSignature: !!user.businessSignature,
     projectTitle: fromProject?.title ?? '',
@@ -145,7 +148,6 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
         setProjectId(q.projectId);
         setCustomerId(q.customerId);
         startContact.current = { customerId: q.customerId, name: q.clientName, phone: q.clientPhone, email: q.clientEmail, creditDays: q.creditDays ?? 0, address: q.clientAddress ?? '', taxId: q.clientTaxId ?? '', branch: q.clientBranch ?? '' };
-        setCreatedDate(q.createdDate);
         setQuoteData({
           clientName: q.clientName,
           clientPhone: q.clientPhone,
@@ -155,6 +157,7 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
           clientBranch: q.clientBranch ?? '',
           contactName: q.contactName ?? '',
           contactPhone: q.contactPhone ?? '',
+          quoteDate: q.quoteDate,
           showSignature: !!q.showSignature,
           projectTitle: q.projectTitle,
           referenceNo: q.referenceNo ?? '',
@@ -401,7 +404,7 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
   };
 
   const docRef = useRef<HTMLDivElement>(null);
-  const docData = { ...quoteData, code: quoteCode, createdDate, taxRate, discountRate, whtRate, vatMode, rounding, items: quoteItems };
+  const docData = { ...quoteData, code: quoteCode, createdDate: thaiShortDate(quoteData.quoteDate), taxRate, discountRate, whtRate, vatMode, rounding, items: quoteItems };
   const [exporting, setExporting] = useState(false);
   const [printing, setPrinting] = useState(false);
 
@@ -770,9 +773,10 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
             <p className="text-sm font-medium text-ink">จำนวนเงินรวมทั้งสิ้น</p>
             <p className="text-3xl md:text-4xl font-semibold text-[#673AB7] tracking-tight mt-1 mb-4 break-words">{money(grandTotal)}</p>
             <fieldset disabled={locked} className="min-w-0 m-0 p-0 border-0"><div className="space-y-2">
+              {/* the date printed on the quote: the day it was made unless changed here (a date cannot be cleared) */}
               <div className="grid grid-cols-[8.5rem_minmax(0,1fr)] items-center gap-3">
-                <span className="text-sm font-medium text-ink">วันที่สร้าง</span>
-                <span className="text-sm text-ink py-2 px-[0.95rem]">{createdDate}</span>
+                <label className="text-sm font-medium text-ink">วันที่ใบเสนอราคา</label>
+                <DateField label="วันที่ใบเสนอราคา" className="pb-input-sm" value={quoteData.quoteDate} onChange={(v) => v && setQuoteData({ ...quoteData, quoteDate: v })} />
               </div>
               <div className="grid grid-cols-[8.5rem_minmax(0,1fr)] items-center gap-3">
                 <label className="text-sm font-medium text-ink">ใบเสนอราคาใช้ได้ถึง</label>

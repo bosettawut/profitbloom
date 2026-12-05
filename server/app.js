@@ -78,6 +78,8 @@ const contactEmail = (v, stored = '') => {
   return value;
 };
 const date = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+/** the day (YYYY-MM-DD) in Thai time of a stored UTC time ("YYYY-MM-DD HH:MM:SS"), or of now */
+const thaiDay = (utc) => new Date((utc ? Date.parse(utc.replace(' ', 'T') + 'Z') : Date.now()) + 7 * 3600e3).toISOString().slice(0, 10);
 /** a row id from the URL or the request body; anything that isn't a plain positive integer is null */
 const rowId = (v) => {
   const n = Number(v);
@@ -1002,6 +1004,7 @@ async function serializeQuote(q, { withJob = false } = {}) {
   const totals = quoteTotals({ items: lines, discountRate: q.discount_rate, taxRate: q.tax_rate, vatMode: q.vat_mode, rounding, whtRate: q.wht_rate });
   const today = new Date().toISOString().slice(0, 10);
   const status = q.status === 'draft' && q.valid_until && q.valid_until < today ? 'expired' : q.status;
+  const quoteDate = q.quote_date || thaiDay(q.created_at);
   return {
     id: String(q.id),
     code: q.code,
@@ -1054,7 +1057,10 @@ async function serializeQuote(q, { withJob = false } = {}) {
     ...(linkedJob ? { linkedJob } : {}),
     status,
     statusText: QUOTE_STATUS[status] || status,
-    createdDate: thaiDate(q.created_at),
+    /** the quote's own date: the day it was made unless the shop changed it */
+    quoteDate,
+    /** that date as printed on the quote and shown in the lists */
+    createdDate: thaiDate(quoteDate),
     createdAt: q.created_at,
     itemCount: items.length,
     totalAmount: totals.total,
@@ -1083,6 +1089,7 @@ async function readQuoteBody(userId, body, existing) {
     client_address: str(body.clientAddress, 500),
     client_tax_id: str(body.clientTaxId, 20),
     client_branch: str(body.clientBranch, 60),
+    quote_date: date(body.quoteDate),
     contact_name: str(body.contactName, 100),
     contact_phone: contactPhone(body.contactPhone, existing?.contact_phone),
     // left out: a new quote takes the signature when the shop has one, a saved one keeps what it had
@@ -1366,12 +1373,12 @@ app.post('/api/quotes', route(async (req, res) => {
     }
     const { lastInsertRowid } = await db
       .prepare(`INSERT INTO quotes (user_id, code, customer_id, project_id, client_name, client_phone, client_email, project_title, event_date, valid_until, notes, tax_rate, discount_rate, wht_rate, vat_mode, rounding, locked_price, status,
-                                    client_address, client_tax_id, client_branch, reference_no, credit_days, internal_note, follows_project, contact_name, contact_phone, show_signature)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
+                                    client_address, client_tax_id, client_branch, reference_no, credit_days, internal_note, follows_project, contact_name, contact_phone, show_signature, quote_date)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
       .run(req.user.id, code, customerId, d.project_id, d.client_name, d.client_phone, d.client_email, d.project_title, d.event_date, d.valid_until, d.notes, d.tax_rate, d.discount_rate, d.wht_rate,
         d.vat_mode || req.user.vat_mode, d.rounding, lockedPrice, status,
         d.client_address, d.client_tax_id, d.client_branch, d.reference_no, d.credit_days, d.internal_note, follows ? 1 : 0, d.contact_name, d.contact_phone,
-        d.show_signature ?? (req.user.business_signature ? 1 : 0));
+        d.show_signature ?? (req.user.business_signature ? 1 : 0), d.quote_date || thaiDay());
     await replaceQuoteItems(Number(lastInsertRowid), d.items || []);
     // a new quote for a job: the details typed before its first save
     if (follows) await applyLineDetails(Number(lastInsertRowid), d.project_id, req.body.lineDetails);
@@ -1411,10 +1418,11 @@ app.put('/api/quotes/:id', route(async (req) => {
       checkLockedPrice(existing.locked_price, d, d.items || []);
     }
     await db.prepare(`UPDATE quotes SET customer_id=?, project_id=?, client_name=?, client_phone=?, client_email=?, project_title=?, event_date=?, valid_until=?, notes=?, tax_rate=?, discount_rate=?, wht_rate=?, vat_mode=?, rounding=?, status=?,
-                                    client_address=?, client_tax_id=?, client_branch=?, reference_no=?, credit_days=?, internal_note=?, contact_name=?, contact_phone=?, show_signature=?, updated_at=${NOW}
+                                    client_address=?, client_tax_id=?, client_branch=?, reference_no=?, credit_days=?, internal_note=?, contact_name=?, contact_phone=?, show_signature=?, quote_date=?, updated_at=${NOW}
                 WHERE id = ? AND user_id = ?`)
       .run(customerId, d.project_id, d.client_name, d.client_phone, d.client_email, d.project_title, d.event_date, d.valid_until, d.notes, d.tax_rate, d.discount_rate, d.wht_rate, d.vat_mode || existing.vat_mode, d.rounding || existing.rounding || 'baht', status,
-        d.client_address, d.client_tax_id, d.client_branch, d.reference_no, d.credit_days, d.internal_note, d.contact_name, d.contact_phone, d.show_signature ?? existing.show_signature, existing.id, req.user.id);
+        d.client_address, d.client_tax_id, d.client_branch, d.reference_no, d.credit_days, d.internal_note, d.contact_name, d.contact_phone, d.show_signature ?? existing.show_signature,
+        d.quote_date || existing.quote_date || thaiDay(existing.created_at), existing.id, req.user.id);
     if (d.items) await replaceQuoteItems(existing.id, d.items);
     else if (existing.follows_project && existing.project_id) await applyLineDetails(existing.id, existing.project_id, req.body.lineDetails);
     if (job) {

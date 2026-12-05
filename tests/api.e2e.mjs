@@ -1082,6 +1082,31 @@ ok('limit ติดลบ ไม่ error', r.status === 200, r.status);
   await A.call('DELETE', `/quotes/${q.id}`);
   await A.call('DELETE', `/quotes/${plain.id}`);
 }
+// --- a quote's own date: the day it was made unless changed; printed on it and shown in the lists
+{
+  const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+  const thai = (iso) => new Date(iso).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
+  let q = (await A.call('POST', '/quotes', { clientName: 'คุณวันที่', items: [{ description: 'x', quantity: 1, unitPrice: 100 }] })).data;
+  ok('ใบใหม่ไม่ได้ส่งวันที่มา → วันที่ใบ = วันนี้ (เวลาไทย) และวันที่ที่แสดงตรงกัน', q.quoteDate === today && q.createdDate === thai(today), JSON.stringify([q.quoteDate, q.createdDate]));
+  r = await A.call('PUT', `/quotes/${q.id}`, { quoteDate: '2026-11-20' });
+  ok('แก้วันที่ใบได้ → วันที่ที่แสดง (ในใบและรายการ) เปลี่ยนตาม', r.status === 200 && r.data.quoteDate === '2026-11-20' && r.data.createdDate === thai('2026-11-20'), JSON.stringify([r.data.quoteDate, r.data.createdDate]));
+  ok('วันที่สร้างจริงไม่เปลี่ยน', r.data.createdAt === q.createdAt);
+  r = await A.call('PUT', `/quotes/${q.id}`, { status: 'rejected' });
+  ok('แก้แค่สถานะ → วันที่ใบคงเดิม', r.data.quoteDate === '2026-11-20', r.data.quoteDate);
+  r = await A.call('PUT', `/quotes/${q.id}`, { quoteDate: 'ไม่ใช่วันที่' });
+  ok('วันที่ผิดรูปแบบ → ไม่เปลี่ยน', r.status === 200 && r.data.quoteDate === '2026-11-20', r.data.quoteDate);
+  r = await A.call('PUT', `/quotes/${q.id}`, { quoteDate: '' });
+  ok('ส่งวันที่ว่าง → ไม่ล้าง วันที่ใบคงเดิม', r.status === 200 && r.data.quoteDate === '2026-11-20', r.data.quoteDate);
+  const dated = (await A.call('POST', '/quotes', { clientName: 'คุณย้อนวัน', quoteDate: '2026-10-01', items: [{ description: 'x', quantity: 1, unitPrice: 100 }] })).data;
+  ok('ใบใหม่ตั้งวันที่เองได้', dated.quoteDate === '2026-10-01' && dated.createdDate === thai('2026-10-01'), dated.quoteDate);
+  const listed = (await A.call('GET', '/quotes')).data.find((x) => x.id === dated.id);
+  ok('รายการใบเสนอราคาแสดงวันที่ใบ', listed.quoteDate === '2026-10-01' && listed.createdDate === thai('2026-10-01'));
+  const cust = (await A.call('GET', '/customers')).data.find((c) => c.name === 'คุณย้อนวัน');
+  const page = (await A.call('GET', `/customers/${cust.id}`)).data;
+  ok('หน้าลูกค้าแสดงวันที่ใบ', page.quotes.find((x) => x.id === dated.id)?.createdDate === thai('2026-10-01'), JSON.stringify(page.quotes.map((x) => x.createdDate)));
+  await A.call('DELETE', `/quotes/${q.id}`);
+  await A.call('DELETE', `/quotes/${dated.id}`);
+}
 // --- the shop's signature: uploaded in Settings, printed on the quotes and receipts ticked for it
 {
   const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
