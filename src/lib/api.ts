@@ -248,6 +248,9 @@ export interface Quote {
   receipt?: { id: string; code: string; status: ReceiptStatus; statusText: string; projectId: string | null; projectCode: string } | null;
   status: QuoteStatus;
   statusText: string;
+  /** the quote's own date (YYYY-MM-DD): the day it was made unless the shop changed it */
+  quoteDate: string;
+  /** that date as printed on the quote and shown in the lists */
   createdDate: string;
   /** UTC timestamp `YYYY-MM-DD HH:MM:SS` */
   createdAt: string;

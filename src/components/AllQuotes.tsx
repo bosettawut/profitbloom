@@ -9,11 +9,6 @@ import { api, baht, Quote, QuoteStatus , type Project } from '../lib/api';
 import { DateRange, inDateRange, nextSort, Pagination, SortHeader, sortRows, usePaged, type Sort } from './ListTools';
 import { QUOTE_STATUS_OPTIONS, StatusDialog } from './StatusDialog';
 
-/** the local calendar day a UTC timestamp falls on, as YYYY-MM-DD */
-const localDay = (utc: string) => {
-  const d = new Date(utc.replace(' ', 'T') + 'Z');
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
 const STATUS_ORDER: QuoteStatus[] = ['draft', 'approved', 'rejected', 'cancelled', 'expired'];
 
 interface AllQuotesProps {
@@ -50,7 +45,7 @@ export function AllQuotes({ onNavigate, onOpenQuote, onOpenProjectCosts, user }:
                          quote.projectTitle.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          quote.code.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesStatus = statusFilter === 'all' || quote.status === statusFilter;
-    return matchesSearch && matchesStatus && inDateRange(localDay(quote.createdAt), dateFrom, dateTo);
+    return matchesSearch && matchesStatus && inDateRange(quote.quoteDate, dateFrom, dateTo);
   });
 
   const getStatusStyles = (status: string) => statusPill(status);
@@ -69,7 +64,8 @@ export function AllQuotes({ onNavigate, onOpenQuote, onOpenProjectCosts, user }:
     code: (q) => q.code,
     title: (q) => q.projectTitle,
     client: (q) => q.clientName,
-    date: (q) => Number(q.id),
+    // by the quote's own date, then the order they were made
+    date: (q) => `${q.quoteDate}-${String(Number(q.id)).padStart(10, '0')}`,
     validUntil: (q) => q.validUntil,
     amount: (q) => q.totalAmount,
     status: (q) => STATUS_ORDER.indexOf(q.status),
@@ -226,7 +222,7 @@ export function AllQuotes({ onNavigate, onOpenQuote, onOpenProjectCosts, user }:
                 <option value="cancelled">ยกเลิก</option>
                 <option value="expired">หมดอายุ</option>
               </select>
-              <DateRange label="วันที่สร้าง" from={dateFrom} to={dateTo} onChange={(from, to) => { setDateFrom(from); setDateTo(to); }} />
+              <DateRange label="วันที่" from={dateFrom} to={dateTo} onChange={(from, to) => { setDateFrom(from); setDateTo(to); }} />
               <select 
                 className="pb-input text-ink-muted"
                 value={sort.key}
@@ -268,7 +264,7 @@ export function AllQuotes({ onNavigate, onOpenQuote, onOpenProjectCosts, user }:
                   <SortHeader label="รหัส" sortKey="code" sort={sort} onSort={sortBy} className="hidden 2xl:table-cell" />
                   <SortHeader label="งาน" sortKey="title" sort={sort} onSort={sortBy} />
                   <SortHeader label="ลูกค้า" sortKey="client" sort={sort} onSort={sortBy} className="hidden 2xl:table-cell" />
-                  <SortHeader label="วันที่สร้าง" sortKey="date" sort={sort} onSort={sortBy} firstDir="desc" />
+                  <SortHeader label="วันที่" sortKey="date" sort={sort} onSort={sortBy} firstDir="desc" />
                   <SortHeader label="ใช้ได้ถึง" sortKey="validUntil" sort={sort} onSort={sortBy} firstDir="desc" />
                   <SortHeader label="จำนวนเงิน" sortKey="amount" sort={sort} onSort={sortBy} align="right" firstDir="desc" />
                   <SortHeader label="สถานะ" sortKey="status" sort={sort} onSort={sortBy} />
