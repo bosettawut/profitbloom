@@ -1,4 +1,4 @@
-import defaultLogo from 'figma:asset/21baad6507e62ba97c53b4e96400cc78fb54fe4c.png';
+import defaultLogo from 'figma:asset/profitbloom-logo.png';
 import type { User } from './api';
 
 /** The app's own name and logo: the menu, the bar at the top of a phone and the browser's tab always show these. */

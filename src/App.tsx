@@ -643,7 +643,7 @@ export default function App({ authMode = 'login', path, go }: AppProps) {
       {/* Mobile top bar */}
       <header className="md:hidden flex items-center justify-between px-5 pt-5 pb-3">
         <div className="flex items-center gap-2.5">
-          <img src={APP_LOGO} alt="" className="w-8 h-8 object-contain rounded-lg" />
+          <img src={APP_LOGO} alt="" className="w-8 h-8 object-contain" />
           <span className="font-semibold text-ink truncate max-w-[60vw]">{APP_NAME}</span>
         </div>
         <button

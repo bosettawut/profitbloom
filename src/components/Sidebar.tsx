@@ -75,7 +75,7 @@ export function Sidebar({ activeNav, setActiveNav, user, onLogout, compact = fal
     return (
       <div className="pb-sidebar relative flex flex-col items-center h-full w-full rounded-[28px] py-4 px-2 text-white overflow-hidden bg-gradient-to-b from-[#7C4DDB] via-[#673AB7] to-[#35235e] shadow-[0_1px_2px_rgba(53,35,94,0.25),0_20px_48px_-16px_rgba(103,58,183,0.55)]">
         <div aria-hidden className="pointer-events-none absolute -top-24 -right-16 w-56 h-56 rounded-full bg-white/15 blur-3xl" />
-        <div className="relative w-10 h-10 rounded-xl bg-white/95 p-1 shadow-soft shrink-0 mb-4 [@media(max-height:735px)]:mb-3" title={APP_NAME}>
+        <div className="relative w-10 h-10 rounded-[18.75%] overflow-hidden shadow-soft shrink-0 mb-4 [@media(max-height:735px)]:mb-3" title={APP_NAME}>
           <img src={APP_LOGO} alt={APP_NAME} className="w-full h-full object-contain" />
         </div>
         <button
@@ -119,7 +119,7 @@ export function Sidebar({ activeNav, setActiveNav, user, onLogout, compact = fal
       <div aria-hidden className="pointer-events-none absolute -bottom-20 -left-10 w-48 h-48 rounded-full bg-[#eab308]/15 blur-3xl" />
 
       <div className="relative flex items-center gap-3 px-2 pt-2 mb-7 [@media(max-height:735px)]:mb-4">
-        <div className="w-10 h-10 rounded-xl bg-white/95 p-1 shadow-soft shrink-0">
+        <div className="w-10 h-10 rounded-[18.75%] overflow-hidden shadow-soft shrink-0">
           <img src={APP_LOGO} alt="" className="w-full h-full object-contain" />
         </div>
         <div className="min-w-0">
