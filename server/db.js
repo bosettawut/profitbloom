@@ -582,6 +582,13 @@ const MIGRATIONS = [
   ALTER TABLE quotes ADD COLUMN quote_date TEXT;
   UPDATE quotes SET quote_date = to_char((created_at::timestamp AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Bangkok', 'YYYY-MM-DD');
   `,
+
+  // 26 — a receipt's own issue date (YYYY-MM-DD), printed on it: the day it was issued (in Thai time) unless the shop
+  //      changes it
+  `
+  ALTER TABLE receipts ADD COLUMN issue_date TEXT;
+  UPDATE receipts SET issue_date = to_char((created_at::timestamp AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Bangkok', 'YYYY-MM-DD');
+  `,
 ];
 
 async function schemaVersion(q) {
