@@ -10,7 +10,7 @@ import { SignatureTick } from './SignatureTick';
 import { DateField, thaiShortDate } from './DateField';
 import { statusPill, struck } from './ProjectItem';
 import { QUOTE_STATUS_OPTIONS, StatusDialog } from './StatusDialog';
-import { useCustomerContactPrompt, type TypedContact } from './CustomerContactPrompt';
+import { useCustomerContactPrompt, useCustomerRenamePrompt, type LinkedCustomer, type TypedContact } from './CustomerContactPrompt';
 import { useQuoteChangePrompt } from './job/QuoteChangePrompt';
 import { useLeaveGuard } from '../lib/leave';
 import { LineDetails } from './LineDetails';
@@ -130,6 +130,9 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
   const [whtRate, setWhtRate] = useState(0);
   const [notification, setNotification] = useState('');
   const contactPrompt = useCustomerContactPrompt();
+  const renamePrompt = useCustomerRenamePrompt();
+  /** the quote's customer as saved, opened or picked, under its name then: typing over the name later asks on saving */
+  const linked = useRef<LinkedCustomer | null>(fromProject?.customerId ? { id: fromProject.customerId, name: fromProject.client } : null);
   const quoteChangePrompt = useQuoteChangePrompt();
   /** the contact details this quote started with (from its project, or as last saved): unchanged, they are not asked about */
   const startContact = useRef<TypedContact | undefined>(
@@ -147,6 +150,7 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
         setStatus(q.status);
         setProjectId(q.projectId);
         setCustomerId(q.customerId);
+        linked.current = q.customerId ? { id: q.customerId, name: q.clientName } : null;
         startContact.current = { customerId: q.customerId, name: q.clientName, phone: q.clientPhone, email: q.clientEmail, creditDays: q.creditDays ?? 0, address: q.clientAddress ?? '', taxId: q.clientTaxId ?? '', branch: q.clientBranch ?? '' };
         setQuoteData({
           clientName: q.clientName,
@@ -342,8 +346,10 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
       showNotification(`ยอดรายการยังไม่เท่าราคาที่ล็อกไว้ ${money(lockedPrice ?? 0)} กด "ปรับส่วนต่างอัตโนมัติ"`);
       return null;
     }
+    const choice = await renamePrompt.ask(linked.current, customerId, quoteData.clientName);
+    if (choice === null) return null;
     const contact: TypedContact = {
-      customerId, name: quoteData.clientName, phone: quoteData.clientPhone, email: quoteData.clientEmail,
+      customerId: choice.customerId, name: quoteData.clientName, phone: quoteData.clientPhone, email: quoteData.clientEmail,
       creditDays: quoteData.creditDays, address: quoteData.clientAddress, taxId: quoteData.clientTaxId, branch: quoteData.clientBranch,
     };
     const updateCustomer = await contactPrompt.ask(contact, startContact.current);
@@ -353,7 +359,7 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
       const body = {
         ...quoteData,
         projectId,
-        customerId,
+        ...choice,
         updateCustomer,
         taxRate,
         whtRate,
@@ -371,7 +377,10 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
       };
       const saved = savedId ? await api.updateQuote(savedId, body) : await api.createQuote(body);
       setSavedId(saved.id);
-      startContact.current = contact;
+      // the customer the server settled on is the quote's from now on
+      setCustomerId(saved.customerId);
+      linked.current = saved.customerId ? { id: saved.customerId, name: saved.clientName } : null;
+      startContact.current = { ...contact, customerId: saved.customerId };
       setQuoteCode(saved.code);
       setStatus(saved.status);
       setLockedPrice(saved.lockedPrice);
@@ -637,6 +646,7 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
                   setQuoteData({ ...quoteData, clientName });
                 }}
                 onPick={(c) => {
+                  linked.current = { id: c.id, name: c.name };
                   setCustomerId(c.id);
                   setQuoteData({
                     ...quoteData,
@@ -1356,6 +1366,7 @@ export function NewQuote({ user, quoteId, fromProject, startInPreview, onOpenPro
       )}
 
       {/* Notification */}
+      {renamePrompt.node}
       {contactPrompt.node}
       {quoteChangePrompt.node}
       {notification && (

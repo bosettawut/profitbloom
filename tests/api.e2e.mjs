@@ -1082,6 +1082,48 @@ ok('limit ติดลบ ไม่ error', r.status === 200, r.status);
   await A.call('DELETE', `/quotes/${q.id}`);
   await A.call('DELETE', `/quotes/${plain.id}`);
 }
+// --- a picked customer's name typed over: renamed on the customer's record when asked; older jobs keep their names
+{
+  const c = (await A.call('POST', '/customers', { name: 'คุณมาลีเดิม', phone: '081-111-2222' })).data;
+  const old = (await A.call('POST', '/projects', { title: 'งานเก่าของมาลี', projectType: 'อื่นๆ', customerId: c.id, client: c.name })).data;
+  ok('งานเก่าผูกกับลูกค้า', old.customerId === c.id && old.client === 'คุณมาลีเดิม', JSON.stringify([old.customerId, old.client]));
+
+  // the same customer under a new name
+  r = await A.call('POST', '/projects', { title: 'งานใหม่ของมาลี', projectType: 'อื่นๆ', customerId: c.id, renameCustomer: true, client: 'คุณมาลี ศรีสุข' });
+  ok('เปลี่ยนชื่อลูกค้าเดิม: โปรเจ็กต์ผูกกับลูกค้าคนเดิม ด้วยชื่อใหม่', r.status === 201 && r.data.customerId === c.id && r.data.client === 'คุณมาลี ศรีสุข', JSON.stringify([r.status, r.data.customerId, r.data.client]));
+  const renamedJob = r.data;
+  let cc = (await A.call('GET', `/customers/${c.id}`)).data;
+  ok('ข้อมูลลูกค้าได้ชื่อใหม่ เบอร์เดิมอยู่', cc.name === 'คุณมาลี ศรีสุข' && cc.phone === '081-111-2222', JSON.stringify([cc.name, cc.phone]));
+  ok('งานเก่าของลูกค้าคงชื่อเดิม', (await A.call('GET', `/projects/${old.id}`)).data.client === 'คุณมาลีเดิม');
+  ok('ไม่มีลูกค้าใหม่เกิดขึ้น', !(await A.call('GET', '/customers')).data.some((x) => x.name === 'คุณมาลี ศรีสุข' && x.id !== c.id));
+
+  // linked to a customer without asking for the rename: the customer keeps its name
+  r = await A.call('PUT', `/projects/${renamedJob.id}`, { customerId: c.id, client: 'คุณมาลี (ชื่อในงานนี้)' });
+  cc = (await A.call('GET', `/customers/${c.id}`)).data;
+  ok('ผูกลูกค้าโดยไม่สั่งเปลี่ยนชื่อ → ชื่อลูกค้าคงเดิม', r.status === 200 && r.data.customerId === c.id && cc.name === 'คุณมาลี ศรีสุข', JSON.stringify([r.data.customerId, cc.name]));
+
+  // another customer: none picked, the server adds one for the new name
+  r = await A.call('PUT', `/projects/${renamedJob.id}`, { customerId: null, client: 'คุณสมศรี คนใหม่' });
+  const added = (await A.call('GET', '/customers')).data.find((x) => x.name === 'คุณสมศรี คนใหม่');
+  ok('สร้างเป็นลูกค้าใหม่: งานผูกกับลูกค้าคนใหม่ ลูกค้าเดิมไม่ถูกแตะ', r.status === 200 && !!added && r.data.customerId === added.id && (await A.call('GET', `/customers/${c.id}`)).data.name === 'คุณมาลี ศรีสุข', JSON.stringify([r.data.customerId, added?.id]));
+
+  // a quote: the same
+  const q = (await A.call('POST', '/quotes', { customerId: c.id, clientName: c.name, items: [{ description: 'x', quantity: 1, unitPrice: 100 }] })).data;
+  r = await A.call('PUT', `/quotes/${q.id}`, { customerId: c.id, renameCustomer: true, clientName: 'บริษัท มาลี จำกัด' });
+  cc = (await A.call('GET', `/customers/${c.id}`)).data;
+  ok('ใบเสนอราคา: เปลี่ยนชื่อลูกค้าเดิมได้', r.status === 200 && r.data.customerId === c.id && r.data.clientName === 'บริษัท มาลี จำกัด' && cc.name === 'บริษัท มาลี จำกัด', JSON.stringify([r.data.customerId, cc.name]));
+  ok('โปรเจ็กต์เก่าคงชื่อเดิม', (await A.call('GET', `/projects/${old.id}`)).data.client === 'คุณมาลีเดิม');
+  r = await B.call('PUT', `/quotes/${q.id}`, { customerId: c.id, renameCustomer: true, clientName: 'ร้าน B แอบเปลี่ยน' });
+  ok('ร้านอื่นเปลี่ยนชื่อลูกค้านี้ไม่ได้', r.status === 404 && (await A.call('GET', `/customers/${c.id}`)).data.name === 'บริษัท มาลี จำกัด', r.status);
+  const bq = (await B.call('POST', '/quotes', { customerId: c.id, renameCustomer: true, clientName: 'ร้าน B', items: [] }));
+  ok('ร้านอื่นผูกลูกค้าของร้าน A แล้วสั่งเปลี่ยนชื่อไม่ได้', bq.status === 404 && (await A.call('GET', `/customers/${c.id}`)).data.name === 'บริษัท มาลี จำกัด', bq.status);
+
+  await A.call('DELETE', `/quotes/${q.id}`);
+  await A.call('DELETE', `/projects/${old.id}`);
+  await A.call('DELETE', `/projects/${renamedJob.id}`);
+  await A.call('DELETE', `/customers/${c.id}`);
+  if (added) await A.call('DELETE', `/customers/${added.id}`);
+}
 // --- a quote's own date: the day it was made unless changed; printed on it and shown in the lists
 {
   const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
