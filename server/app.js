@@ -480,6 +480,15 @@ async function syncCustomerContact(customerId, typed, overwrite) {
 const quoteCustomer = (d) => ({ phone: d.client_phone, email: d.client_email, credit_days: d.credit_days, address: d.client_address, tax_id: d.client_tax_id, branch: d.client_branch });
 
 /** which customer a save points at: `customerId` in the request picks one, a changed name is looked up again */
+/**
+ * "เปลี่ยนชื่อลูกค้าเดิม": the customer a project or quote is saved with takes the name typed on it. Their older jobs and
+ * quotes keep the names written on them.
+ */
+async function renameCustomerIfAsked(userId, customerId, name, body) {
+  if (body.renameCustomer !== true || !customerId || !name) return;
+  await db.prepare(`UPDATE customers SET name = ?, updated_at = ${NOW} WHERE id = ? AND user_id = ?`).run(name, customerId, userId);
+}
+
 function customerChoice(body, existing, nameKey, existingName) {
   if ('customerId' in body) return body.customerId ? rowId(body.customerId) ?? -1 : null;
   if (existing && (!(nameKey in body) || str(body[nameKey], 200).toLowerCase() === existingName.toLowerCase())) return existing.customer_id;
@@ -882,6 +891,7 @@ app.post('/api/projects', route(async (req, res) => {
   const project = await transaction(async () => {
     const code = await nextCode('projects', req.user.id, TYPE_PREFIX[d.project_type] || 'EV');
     const customerId = await resolveCustomer(req.user.id, customerChoice(req.body), d.client, d.phone, d.email);
+    await renameCustomerIfAsked(req.user.id, customerId, d.client, req.body);
     await syncCustomerContact(customerId, { phone: d.phone, email: d.email }, req.body.updateCustomer === true);
     const { lastInsertRowid } = await db
       .prepare(`INSERT INTO projects (user_id, code, customer_id, title, project_type, client, phone, email, event_date, budget, notes, status, profit_margin,
@@ -915,6 +925,7 @@ app.put('/api/projects/:id', route(async (req) => {
     // quote alone too, even a quote from before the two were tied that has not caught up with its job yet.
     const before = ['costItems', 'costGroups', 'profitMargin'].some((k) => k in req.body) ? await jobQuoteLines(existing.id) : null;
     const customerId = await resolveCustomer(req.user.id, customerChoice(req.body, existing, 'client', existing.client), d.client, d.phone, d.email);
+    await renameCustomerIfAsked(req.user.id, customerId, d.client, req.body);
     await syncCustomerContact(customerId, { phone: d.phone, email: d.email }, req.body.updateCustomer === true);
     await db.prepare(`UPDATE projects SET customer_id=?, title=?, project_type=?, client=?, phone=?, email=?, event_date=?, budget=?, notes=?, internal_note=?, status=?, profit_margin=?,
                   deposit_pct=?, setup_days=?, event_days=?, labor_days=?, team_size=?, owner_labor=?, teardown=?, review_applied=?,
@@ -1352,6 +1363,7 @@ app.post('/api/quotes', route(async (req, res) => {
     const code = await nextCode('quotes', req.user.id, 'QT');
     const status = d.status || 'draft';
     const customerId = await resolveCustomer(req.user.id, customerChoice(req.body), d.client_name, d.client_phone, d.client_email);
+    await renameCustomerIfAsked(req.user.id, customerId, d.client_name, req.body);
     await syncCustomerContact(customerId, quoteCustomer(d), req.body.updateCustomer === true);
     // A quote made for a job follows it: the lines and the price are the job's, whatever the caller sent, and one
     // quote per job does. A job that was itself made from a quote is the other way round: its price follows its
@@ -1406,6 +1418,7 @@ app.put('/api/quotes/:id', route(async (req) => {
   let jobUpdated = false;
   await transaction(async () => {
     const customerId = await resolveCustomer(req.user.id, customerChoice(req.body, existing, 'clientName', existing.client_name), d.client_name, d.client_phone, d.client_email);
+    await renameCustomerIfAsked(req.user.id, customerId, d.client_name, req.body);
     await syncCustomerContact(customerId, quoteCustomer(d), req.body.updateCustomer === true);
     if (existing.follows_project && existing.project_id) {
       // its lines, discount and job are not the quote's to change: they are the job's, and are changed there

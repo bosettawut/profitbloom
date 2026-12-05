@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronDown, FileText, Save, Trash2, X } from 'lucide-react';
 import { api, quoteChangeOf, type Project, type ProjectStatus, type SavedProject, type User } from '../../lib/api';
 import { health, learnings } from '../../lib/decision';
@@ -12,7 +12,7 @@ import { SimulateStage } from './SimulateStage';
 import { DeliverStage } from './DeliverStage';
 import { ReviewStage } from './ReviewStage';
 import { CustomerPicker } from '../CustomerPicker';
-import { useCustomerContactPrompt } from '../CustomerContactPrompt';
+import { useCustomerContactPrompt, useCustomerRenamePrompt, type LinkedCustomer } from '../CustomerContactPrompt';
 import { DateField } from '../DateField';
 import { useLeaveGuard } from '../../lib/leave';
 import { PROJECT_STATUS_OPTIONS, projectStatusBlock, StatusDialog } from '../StatusDialog';
@@ -70,6 +70,12 @@ export function JobWorkspace({ project, user, onBack, onUpdate, onDelete, onCrea
   };
 
   const contactPrompt = useCustomerContactPrompt();
+  const renamePrompt = useCustomerRenamePrompt();
+  /** the job's customer as saved (or the one picked since), under its name then: typing over the name later asks on saving */
+  const linked = useRef<LinkedCustomer | null>(null);
+  useEffect(() => {
+    linked.current = project.customerId ? { id: project.customerId, name: project.client } : null;
+  }, [project.customerId, project.client]);
   const categoryPrompt = useCategoryPrompt();
   const quoteChangePrompt = useQuoteChangePrompt();
 
@@ -80,10 +86,12 @@ export function JobWorkspace({ project, user, onBack, onUpdate, onDelete, onCrea
       setStage('quote');
       return false;
     }
+    const choice = await renamePrompt.ask(linked.current, draft.customerId, draft.client);
+    if (choice === null) return false;
     const contact = (p: Project) => ({ customerId: p.customerId, name: p.client, phone: p.phone, email: p.email });
-    const updateCustomer = await contactPrompt.ask(contact(draft), contact(project));
+    const updateCustomer = await contactPrompt.ask({ ...contact(draft), customerId: choice.customerId }, contact(project));
     if (updateCustomer === null) return false;
-    const send = (confirmQuoteChange = false) => onUpdate({ ...draft, ...override, updateCustomer, ...(confirmQuoteChange ? { confirmQuoteChange } : {}) });
+    const send = (confirmQuoteChange = false) => onUpdate({ ...draft, ...override, ...choice, updateCustomer, ...(confirmQuoteChange ? { confirmQuoteChange } : {}) });
     setSaving(true);
     try {
       let saved: SavedProject;
@@ -249,7 +257,10 @@ export function JobWorkspace({ project, user, onBack, onUpdate, onDelete, onCrea
                   value={draft.client}
                   placeholder="ชื่อหน่วยงาน/ชื่อบริษัท/ชื่อลูกค้า"
                   onChange={(client) => patch({ client, customerId: null })}
-                  onPick={(c) => patch({ customerId: c.id, client: c.name, phone: c.phone, email: c.email })}
+                  onPick={(c) => {
+                    linked.current = { id: c.id, name: c.name };
+                    patch({ customerId: c.id, client: c.name, phone: c.phone, email: c.email });
+                  }}
                 />
               </div>
               {infoField('เบอร์โทร', 'phone', 'tel')}
@@ -337,6 +348,7 @@ export function JobWorkspace({ project, user, onBack, onUpdate, onDelete, onCrea
         </div>
       )}
 
+      {renamePrompt.node}
       {contactPrompt.node}
       {quoteChangePrompt.node}
       {statusOpen && (

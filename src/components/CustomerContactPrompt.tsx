@@ -110,3 +110,76 @@ export function useCustomerContactPrompt() {
 
   return { ask, node };
 }
+
+/** the customer a project or quote was tied to when it was opened or when it was picked, under the name it had then */
+export interface LinkedCustomer {
+  id: string;
+  name: string;
+}
+
+/** what a save sends about its customer: which one (null: the server matches the name or adds a customer), and whether that one takes the name typed */
+export interface CustomerChoice {
+  customerId: string | null;
+  renameCustomer: boolean;
+}
+
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * Before saving a project or quote: when the customer's name was typed over after a customer was picked (or the record
+ * was opened with one), asks whether it is that customer under a new name (their record takes the name; their older
+ * jobs and quotes keep theirs) or another customer: a new one, or the one already listed under that name.
+ *
+ * `ask` resolves to the customer the save should send, or null (closed or cancelled: do not save). Nothing is asked
+ * when no customer was linked, when one is still picked, or when the name typed is the linked customer's again.
+ */
+export function useCustomerRenamePrompt() {
+  const [open, setOpen] = useState<{ linked: LinkedCustomer; to: string; other: Customer | null } | null>(null);
+  const answer = useRef<(value: CustomerChoice | null) => void>(() => {});
+
+  const ask = async (linked: LinkedCustomer | null, customerId: string | null, name: string): Promise<CustomerChoice | null> => {
+    const typed = name.trim();
+    if (customerId || !linked || !typed) return { customerId, renameCustomer: false };
+    if (sameName(typed, linked.name)) return { customerId: linked.id, renameCustomer: false };
+    let customers: Customer[] = [];
+    try {
+      customers = await api.customers();
+    } catch {
+      // the save itself will report a lost connection
+    }
+    const other = customers.find((c) => c.id !== linked.id && sameName(c.name, typed)) ?? null;
+    return new Promise((resolve) => {
+      answer.current = (value) => {
+        setOpen(null);
+        resolve(value);
+      };
+      setOpen({ linked, to: typed, other });
+    });
+  };
+
+  const node = open ? (
+    <div className="fixed inset-0 z-50 bg-[#221A33]/40 backdrop-blur-[2px] flex items-center justify-center p-4" onClick={() => answer.current(null)}>
+      <div role="dialog" aria-modal="true" aria-label="เปลี่ยนชื่อลูกค้า" className="bg-white rounded-[24px] shadow-soft-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6" onClick={(e) => e.stopPropagation()}>
+        <h3 className="text-lg font-semibold text-ink mb-1">เปลี่ยนชื่อลูกค้า</h3>
+        <p className="text-sm text-ink-muted mb-4">ชื่อลูกค้าที่กรอกต่างจากลูกค้าที่เลือกไว้ ต้องการให้เป็นลูกค้าคนเดิมที่เปลี่ยนชื่อ หรือเป็นลูกค้าคนอื่น</p>
+        <div className="rounded-2xl bg-[#F7F6FA] p-4 text-sm">
+          <p className="text-ink-muted break-words">ชื่อเดิม: {open.linked.name}</p>
+          <p className="text-ink font-medium break-words">ชื่อใหม่: {open.to}</p>
+        </div>
+        {open.other && (
+          <p className="text-sm text-ink mt-3">มีลูกค้าชื่อ <span className="font-medium">{open.other.name}</span> อยู่ในรายชื่อแล้ว</p>
+        )}
+        <p className="text-xs text-ink-muted mt-4">เปลี่ยนชื่อลูกค้าเดิมแล้ว โปรเจ็กต์และใบเสนอราคาเก่าของลูกค้ารายนี้ยังใช้ชื่อเดิม</p>
+        <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 justify-end mt-6">
+          <button type="button" onClick={() => answer.current(null)} className="pb-btn-secondary">ยกเลิก</button>
+          <button type="button" onClick={() => answer.current({ customerId: open.other?.id ?? null, renameCustomer: false })} className="pb-btn-secondary">
+            {open.other ? `ใช้ลูกค้า ${open.other.name} ที่มีอยู่` : 'สร้างเป็นลูกค้าใหม่'}
+          </button>
+          <button type="button" onClick={() => answer.current({ customerId: open.linked.id, renameCustomer: true })} className="pb-btn-primary">เปลี่ยนชื่อลูกค้าเดิม</button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
+  return { ask, node };
+}

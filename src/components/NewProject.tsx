@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Save, X } from 'lucide-react';
 import { api, type Project, type User } from '../lib/api';
 import { health, learnings, marginToMarkup } from '../lib/decision';
@@ -9,7 +9,7 @@ import { blankGroup, blankItem, CostsStage, reserveTempIds } from './job/CostsSt
 import { HealthPanel } from './job/HealthPanel';
 import { CustomerPicker } from './CustomerPicker';
 import { DateField } from './DateField';
-import { useCustomerContactPrompt } from './CustomerContactPrompt';
+import { useCustomerContactPrompt, useCustomerRenamePrompt, type LinkedCustomer } from './CustomerContactPrompt';
 import { useLeaveGuard } from '../lib/leave';
 
 interface NewProjectProps {
@@ -252,6 +252,9 @@ export function NewProject({ user, onCreated, onClose }: NewProjectProps) {
   };
 
   const contactPrompt = useCustomerContactPrompt();
+  const renamePrompt = useCustomerRenamePrompt();
+  /** the customer picked (or that the copied job had), under its name then: typing over the name later asks on saving */
+  const linked = useRef<LinkedCustomer | null>(initial.draft.customerId ? { id: initial.draft.customerId, name: initial.draft.client } : null);
   const categoryPrompt = useCategoryPrompt();
 
   const missing = () => {
@@ -279,7 +282,9 @@ export function NewProject({ user, onCreated, onClose }: NewProjectProps) {
       if (step > 1) back(step - 1);
       return flash(m);
     }
-    const updateCustomer = await contactPrompt.ask({ customerId: draft.customerId, name: draft.client, phone: draft.phone, email: draft.email });
+    const choice = await renamePrompt.ask(linked.current, draft.customerId, draft.client);
+    if (choice === null) return;
+    const updateCustomer = await contactPrompt.ask({ customerId: choice.customerId, name: draft.client, phone: draft.phone, email: draft.email });
     if (updateCustomer === null) return;
     setSaving(true);
     try {
@@ -288,6 +293,7 @@ export function NewProject({ user, onCreated, onClose }: NewProjectProps) {
       const costItems = draft.costItems.filter((i) => i.name.trim() || i.quantity * i.price > 0);
       const created = await api.createProject({
         ...body,
+        ...choice,
         updateCustomer,
         costGroups: draft.costGroups.filter((g) => g.name.trim() || costItems.some((i) => i.groupId === g.id)),
         costItems,
@@ -372,7 +378,10 @@ export function NewProject({ user, onCreated, onClose }: NewProjectProps) {
                 const theirs = from && draft.client === from.client && draft.phone === from.phone && draft.email === from.email;
                 patch(theirs ? { client, customerId: null, phone: '', email: '' } : { client, customerId: null });
               }}
-              onPick={(c) => patch({ customerId: c.id, client: c.name, phone: c.phone, email: c.email })}
+              onPick={(c) => {
+                linked.current = { id: c.id, name: c.name };
+                patch({ customerId: c.id, client: c.name, phone: c.phone, email: c.email });
+              }}
             />
           </div>
           {field('เบอร์โทรศัพท์', 'phone', 'tel', 'เช่น 081-234-5678')}
@@ -404,6 +413,7 @@ export function NewProject({ user, onCreated, onClose }: NewProjectProps) {
         )}
       </div>
 
+      {renamePrompt.node}
       {contactPrompt.node}
       {categoryPrompt.node}
       {toast && <div className="fixed top-5 left-1/2 -translate-x-1/2 bg-ink text-white px-5 py-3 rounded-full shadow-soft-xl z-50 animate-toast text-sm">{toast}</div>}
